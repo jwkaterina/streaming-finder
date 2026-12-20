@@ -121,7 +121,9 @@
     // 3. Filter, fetching ratings only for titles that pass everything else.
     const hits = [];
     let rated = 0;
+    const marks = (await get('kv', 'marks')) || {};
     for (const s of cands.values()) {
+      if (marks[rk(s)] === 'seen') continue;
       let r = await get('ratings', rk(s));
       let ok = test(s, w, r);
       if (ok === 'rate' && k.om && rated < 40) {

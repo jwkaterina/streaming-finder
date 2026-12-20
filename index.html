@@ -105,6 +105,9 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
   .sheet-close{position:sticky;top:0;z-index:1;align-self:stretch}
 }
 @media (max-width:600px){header p,.usage .chip{display:none}header .wrap{padding-block:12px}header h1{font-size:1.75rem}}
+.marks{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:var(--space-2)}
+.mark{min-height:32px;padding:0 var(--space-3);border-radius:var(--radius-full);border:2px solid var(--color-border-strong);background:transparent;color:var(--color-text-muted);font:700 var(--text-xs)/1 var(--font-sans);cursor:pointer}
+.mark[aria-pressed=true]{background:var(--color-primary-soft);border-color:var(--color-primary);color:var(--color-primary)}
 .hidden{display:none!important}
 .watch{display:flex;gap:var(--space-2);align-items:flex-start;justify-content:space-between;padding:var(--space-2) var(--space-3);background:var(--color-surface-muted);border-radius:var(--radius-md);font-size:var(--text-sm);margin-top:var(--space-2)}
 .watch button{flex:none;min-height:32px;padding:0 var(--space-3)}
@@ -142,6 +145,7 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
           <div class="services" id="services"><span class="hint">Pick a country first.</span></div>
         </div>
         <label class="check" style="margin-top:var(--space-3)"><input type="checkbox" id="inPlan" checked> Only titles included with the plan (hide rent and buy)</label>
+        <label class="check" style="margin-top:var(--space-2)"><input type="checkbox" id="hideSeen" checked> Hide titles I've seen</label>
       </div>
 
       <div class="card">
@@ -217,6 +221,7 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
         <div class="left">
           <span class="count" id="count">0 titles</span>
           <button class="chip newtag hidden" id="newBtn" type="button" style="border:0;cursor:pointer;min-height:32px">New for you</button>
+          <button class="chip chip-mint hidden" id="wishBtn" type="button" style="border:0;cursor:pointer;min-height:32px">Wishlist</button>
           <span class="status" id="status"></span>
         </div>
         <div class="left">
@@ -373,7 +378,7 @@ const S = {
   services: LS.get('services', {}), // country -> [ids]
   type: LS.get('type', ''),
   queries: LS.get('queries', {}),   // server query key -> {cursor, done}
-  busy: false, watches: [], fresh: [], newOnly: false, seenFresh: 0
+  busy: false, watches: [], fresh: [], newOnly: false, wishOnly: false, seenFresh: 0, marks: {}
 };
 
 /* ---------- filters ---------- */
@@ -497,6 +502,7 @@ function typeMatch(s) { return S.type === 'mini' ? kindOf(s) === 'mini' : S.type
 function matches(show, lenient) {
   const f = F();
   if (S.type && !typeMatch(show)) return false;
+  if (S.marks[rk(show)] === 'seen' && $('hideSeen').checked) return false;
   const opts = optionsFor(show); if (!opts.length) return false;
   if (f.q && !(`${show.title} ${show.originalTitle}`.toLowerCase().includes(f.q))) return false;
   if (f.genre && !(show.genres || []).some(g => g.id === f.genre)) return false;
@@ -558,6 +564,7 @@ function card(show) {
       ${genresOf(show, r) ? `<div>${esc(genresOf(show, r))}</div>` : ''}</div>
       <div class="scores">${scores.join('')}</div>
       <div class="where">${where.join('')}</div>
+      <div class="marks">${['wish', 'seen'].map(m => `<button type="button" class="mark" data-mark="${m}" data-id="${esc(rk(show))}" aria-pressed="${S.marks[rk(show)] === m}">${m === 'wish' ? (S.marks[rk(show)] === 'wish' ? '♥ On wishlist' : '♡ Wishlist') : (S.marks[rk(show)] === 'seen' ? '✓ Seen' : 'Mark as seen')}</button>`).join('')}</div>
       ${show.overview ? `<details class="more"><summary>About</summary><p>${esc(show.overview)}</p></details>` : ''}
     </div>
   </article>`;
@@ -567,7 +574,9 @@ const PAGE = 120;
 let shown = PAGE;
 function render() {
   const f = F();
-  visible = S.newOnly
+  visible = S.wishOnly
+    ? [...S.shows.values()].filter(s => S.marks[rk(s)] === 'wish').sort(sorter(f.order))
+    : S.newOnly
     ? S.fresh.map(x => S.shows.get(x.id)).filter(Boolean)
     : [...S.shows.values()].filter(matches).sort(sorter(f.order));
   drawNewBtn();
@@ -808,6 +817,8 @@ async function mirrorKeys() { await DB.put('kv', 'keys', keys()).catch(() => {})
 async function loadAlerts() {
   S.watches = (await DB.get('kv', 'watches').catch(() => null)) || [];
   S.fresh = (await DB.get('kv', 'fresh').catch(() => null)) || [];
+  S.marks = (await DB.get('kv', 'marks').catch(() => null)) || {};
+  $('hideSeen').checked = LS.get('hideSeen', true);
   S.seenFresh = LS.get('seenFresh', 0);
   drawWatches(); drawNotif(); routeHash();
 }
@@ -852,11 +863,26 @@ function drawNewBtn() {
   const b = $('newBtn');
   b.classList.toggle('hidden', !S.fresh.length && !S.newOnly);
   b.textContent = S.newOnly ? 'Back to all titles' : n ? `New for you · ${n}` : 'New for you';
+  const wn = Object.values(S.marks).filter(m => m === 'wish').length; const w = $('wishBtn');
+  w.classList.toggle('hidden', !wn && !S.wishOnly);
+  w.textContent = S.wishOnly ? 'Back to all titles' : `Wishlist · ${wn}`;
+  b.classList.toggle('hidden', S.wishOnly || (!S.fresh.length && !S.newOnly)); w.classList.toggle('hidden', S.newOnly || (!wn && !S.wishOnly));
 }
-function routeHash() { S.newOnly = location.hash === '#new'; if (S.newOnly) { S.seenFresh = Date.now(); LS.set('seenFresh', S.seenFresh); } }
+function routeHash() { S.wishOnly = location.hash === '#wishlist'; S.newOnly = location.hash === '#new'; if (S.newOnly) { S.seenFresh = Date.now(); LS.set('seenFresh', S.seenFresh); } }
 addEventListener('hashchange', () => { routeHash(); shown = PAGE; render(); });
 $('filtersBtn').addEventListener('click', () => { document.body.classList.add('filters-open'); $('filters').scrollTop = 0; });
 $('closeFilters').addEventListener('click', () => { document.body.classList.remove('filters-open'); scrollTo(0, 0); });
+$('wishBtn').addEventListener('click', () => { location.hash = S.wishOnly ? '' : 'wishlist'; });
+// Seen and wishlist marks, keyed like ratings; saved where alerts can read them too
+$('grid').addEventListener('click', async e => {
+  const b = e.target.closest('.mark'); if (!b) return;
+  const id = b.dataset.id, m = b.dataset.mark;
+  if (S.marks[id] === m) delete S.marks[id]; else S.marks[id] = m;
+  await DB.put('kv', 'marks', S.marks).catch(() => {});
+  toast(S.marks[id] === 'wish' ? 'Added to your wishlist.' : S.marks[id] === 'seen' ? 'Marked as seen.' : 'Mark removed.');
+  softRender();
+});
+$('hideSeen').addEventListener('change', () => { LS.set('hideSeen', $('hideSeen').checked); render(); });
 $('newBtn').addEventListener('click', () => { location.hash = S.newOnly ? '' : 'new'; });
 $('watchList').addEventListener('click', async e => {
   const id = e.target.closest('[data-del]')?.dataset.del; if (!id) return;
