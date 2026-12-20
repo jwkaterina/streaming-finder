@@ -101,7 +101,7 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
   .mobile-only{display:inline-flex!important}
   aside{display:none}
   body.filters-open{overflow:hidden}
-  body.filters-open aside{display:flex;position:fixed;inset:0;z-index:8;background:var(--color-bg);overflow:auto;padding:16px 16px 96px}
+  body.filters-open aside{display:flex;position:fixed;inset:0;align-self:stretch;justify-self:stretch;height:100dvh;z-index:8;background:var(--color-bg);overflow:auto;padding:16px 16px 96px}
   .sheet-close{position:sticky;top:0;z-index:1;align-self:stretch}
 }
 @media (max-width:600px){header p,.usage .chip{display:none}header .wrap{padding-block:12px}header h1{font-size:1.75rem}}
