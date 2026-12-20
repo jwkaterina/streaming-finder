@@ -141,13 +141,52 @@
     return hits;
   }
 
+  // New seasons of followed series: one /changes request (or a few pages) per country since the last check.
+  async function checkSeasons(k, fresh, known) {
+    const follow = (await get('kv', 'follow')) || {};
+    const byCountry = {};
+    for (const [id, f] of Object.entries(follow)) (byCountry[f.country] ||= []).push(id);
+    const last = (await get('kv', 'seasonCheck')) || {};
+    const now = Math.floor(Date.now() / 1000);
+    const out = [];
+    for (const [country, ids] of Object.entries(byCountry)) {
+      const want = new Set(ids);
+      const from = last[country] || now - 2 * 86400;
+      let cursor = '';
+      for (let page = 0; page < 3; page++) {
+        const res = await sa('/changes', { country, change_type: 'new', item_type: 'season', from, include_unknown_dates: false, output_language: 'en', cursor }, k.sa);
+        for (const c of res.changes || []) {
+          if (!want.has(c.showId) || !c.season) continue;
+          const key = `${c.showId}#${c.season}`;
+          if (known.has(key)) continue;
+          known.add(key);
+          const s = res.shows?.[c.showId];
+          if (s) {
+            const old = await get('shows', s.id);
+            if (old?.streamingOptions) s.streamingOptions = { ...old.streamingOptions, ...s.streamingOptions };
+            if (old?._nf) s._nf = old._nf;
+            await put('shows', s.id, s);
+          }
+          const item = { id: c.showId, season: c.season, service: c.service?.name || '', title: s?.title || follow[c.showId].title, t: Date.now() };
+          fresh.unshift(item); out.push(item);
+        }
+        if (!res.hasMore) break; cursor = res.nextCursor;
+      }
+      last[country] = now;
+    }
+    await put('kv', 'seasonCheck', last);
+    return out;
+  }
+
   async function run() {
     const k = (await get('kv', 'keys')) || {};
     const watches = (await get('kv', 'watches')) || [];
-    if (!k.sa || !watches.length) return { found: [], errors: 0 };
+    const follow = (await get('kv', 'follow')) || {};
+    if (!k.sa || (!watches.length && !Object.keys(follow).length)) return { found: [], seasons: [], errors: 0 };
     const fresh = (await get('kv', 'fresh')) || [];
-    const known = new Set(fresh.map(f => f.id));
-    const found = []; let errors = 0;
+    const known = new Set(fresh.map(f => f.season ? `${f.id}#${f.season}` : f.id));
+    const found = []; let errors = 0; let seasons = [];
+    try { seasons = await checkSeasons(k, fresh, known); } catch { errors++; }
     for (const w of watches) {
       try {
         for (const s of await checkWatch(w, k)) if (!known.has(s.id)) { known.add(s.id); found.push(s); fresh.unshift({ id: s.id, watch: w.id, t: Date.now() }); }
@@ -156,12 +195,15 @@
     await put('kv', 'watches', watches);
     await put('kv', 'fresh', fresh.slice(0, 300));
     await put('kv', 'lastCheck', Date.now());
-    return { found, errors };
+    return { found, seasons, errors };
   }
 
-  async function notify(reg, found) {
-    if (!found.length || !reg?.showNotification) return;
+  async function notify(reg, found, seasons = []) {
+    if (!reg?.showNotification) return;
     if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') return;
+    for (const x of seasons.slice(0, 5))
+      await reg.showNotification(`New season: ${x.title}`, { body: `Season ${x.season}${x.service ? ' is on ' + x.service : ' is out'}.`, icon: 'icon-192.png', badge: 'badge-96.png', tag: `sf-season-${x.id}`, data: { url: './#new' } });
+    if (!found.length) return;
     const names = found.slice(0, 3).map(s => s.title).join(', ');
     await reg.showNotification(found.length === 1 ? `New: ${found[0].title}` : `${found.length} new titles for you`, {
       body: found.length === 1 ? 'It matches one of your alerts.' : names + (found.length > 3 ? ` and ${found.length - 3} more` : ''),

@@ -1,6 +1,6 @@
 /* Streaming finder service worker: offline app shell, background checks, notifications. */
 importScripts('checker.js');
-const CACHE = 'sf-v2';
+const CACHE = 'sf-v3';
 const SHELL = ['./', 'index.html', 'checker.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'badge-96.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
@@ -15,8 +15,8 @@ self.addEventListener('fetch', e => {
 });
 
 async function check() {
-  const { found } = await SFCheck.run();
-  await SFCheck.notify(self.registration, found);
+  const { found, seasons } = await SFCheck.run();
+  await SFCheck.notify(self.registration, found, seasons);
   const cs = await self.clients.matchAll({ type: 'window' });
   for (const c of cs) c.postMessage({ type: 'checked', count: found.length });
   return found.length;

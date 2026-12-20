@@ -209,6 +209,7 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
         <div class="stack">
           <button class="btn btn-secondary" id="addWatch" type="button">Alert me about titles like these</button>
           <div id="watchList"></div>
+          <p class="hint" id="followInfo" style="margin:0"></p>
           <button class="btn btn-ghost" id="notifBtn" type="button">Turn on notifications</button>
           <button class="btn btn-ghost" id="checkNow" type="button">Check for new titles now</button>
         </div>
@@ -378,7 +379,7 @@ const S = {
   services: LS.get('services', {}), // country -> [ids]
   type: LS.get('type', ''),
   queries: LS.get('queries', {}),   // server query key -> {cursor, done}
-  busy: false, watches: [], fresh: [], newOnly: false, wishOnly: false, seenFresh: 0, marks: {}
+  busy: false, watches: [], fresh: [], newOnly: false, wishOnly: false, seenFresh: 0, marks: {}, follow: {}
 };
 
 /* ---------- filters ---------- */
@@ -548,6 +549,8 @@ function card(show) {
   }
   const poster = show.imageSet?.verticalPoster?.w240;
   const scores = [];
+  const ns = S.newOnly && S.fresh.find(x => x.id === show.id && x.season);
+  if (ns) scores.push(`<span class="chip chip-pink">Season ${esc(ns.season)} is new</span>`);
   if (r?.imdb != null) scores.push(`<span class="chip chip-butter">IMDb ${r.imdb.toFixed(1)}</span>`);
   else if (show.rating) scores.push(`<span class="chip chip-butter" title="Streaming Availability's own score; IMDb loads once ratings are fetched">Score ${(show.rating / 10).toFixed(1)}</span>`);
   if (r?.rt != null) scores.push(`<span class="chip chip-pink">🍅 ${r.rt}%</span>`);
@@ -564,7 +567,7 @@ function card(show) {
       ${genresOf(show, r) ? `<div>${esc(genresOf(show, r))}</div>` : ''}</div>
       <div class="scores">${scores.join('')}</div>
       <div class="where">${where.join('')}</div>
-      <div class="marks">${['wish', 'seen'].map(m => `<button type="button" class="mark" data-mark="${m}" data-id="${esc(rk(show))}" aria-pressed="${S.marks[rk(show)] === m}">${m === 'wish' ? (S.marks[rk(show)] === 'wish' ? '♥ On wishlist' : '♡ Wishlist') : (S.marks[rk(show)] === 'seen' ? '✓ Seen' : 'Mark as seen')}</button>`).join('')}</div>
+      <div class="marks">${show.showType === 'series' ? `<button type="button" class="mark" data-follow="${esc(show.id)}" aria-pressed="${!!followId(show)}">${followId(show) ? '🔔 Following seasons' : '🔔 New seasons'}</button>` : ''}${['wish', 'seen'].map(m => `<button type="button" class="mark" data-mark="${m}" data-id="${esc(rk(show))}" aria-pressed="${S.marks[rk(show)] === m}">${m === 'wish' ? (S.marks[rk(show)] === 'wish' ? '♥ On wishlist' : '♡ Wishlist') : (S.marks[rk(show)] === 'seen' ? '✓ Seen' : 'Mark as seen')}</button>`).join('')}</div>
       ${show.overview ? `<details class="more"><summary>About</summary><p>${esc(show.overview)}</p></details>` : ''}
     </div>
   </article>`;
@@ -577,7 +580,7 @@ function render() {
   visible = S.wishOnly
     ? [...S.shows.values()].filter(s => S.marks[rk(s)] === 'wish').sort(sorter(f.order))
     : S.newOnly
-    ? S.fresh.map(x => S.shows.get(x.id)).filter(Boolean)
+    ? [...new Set(S.fresh.map(x => x.id))].map(id => S.shows.get(id)).filter(Boolean)
     : [...S.shows.values()].filter(matches).sort(sorter(f.order));
   drawNewBtn();
   $('count').textContent = `${visible.length.toLocaleString()} title${visible.length === 1 ? '' : 's'}`;
@@ -809,7 +812,7 @@ $('exportBtn').addEventListener('click', async () => {
   if (isSecureContext && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'checked') afterCheck(e.data.count); });
   const last = await DB.get('kv', 'lastCheck').catch(() => 0);
-  if (S.watches.length && Date.now() - (last || 0) > 6 * 3600e3) checkNow(true);
+  if ((S.watches.length || Object.keys(S.follow).length) && Date.now() - (last || 0) > 6 * 3600e3) checkNow(true);
 })();
 
 /* ---------- alerts ---------- */
@@ -818,6 +821,7 @@ async function loadAlerts() {
   S.watches = (await DB.get('kv', 'watches').catch(() => null)) || [];
   S.fresh = (await DB.get('kv', 'fresh').catch(() => null)) || [];
   S.marks = (await DB.get('kv', 'marks').catch(() => null)) || {};
+  S.follow = (await DB.get('kv', 'follow').catch(() => null)) || {};
   $('hideSeen').checked = LS.get('hideSeen', true);
   S.seenFresh = LS.get('seenFresh', 0);
   drawWatches(); drawNotif(); routeHash();
@@ -837,17 +841,20 @@ function watchName(w) {
 }
 function drawWatches() {
   $('watchList').innerHTML = S.watches.map(w => `<div class="watch"><span>${esc(watchName(w))}</span><button class="btn btn-ghost" type="button" data-del="${esc(w.id)}" aria-label="Remove alert">Remove</button></div>`).join('');
-  $('checkNow').classList.toggle('hidden', !S.watches.length);
+  $('checkNow').classList.toggle('hidden', !S.watches.length && !Object.keys(S.follow).length);
+  const nf = Object.keys(S.follow).length;
+  $('followInfo').textContent = nf ? `Following ${nf} series for new seasons.` : '';
 }
 async function drawNotif() {
   const b = $('notifBtn'); const st = $('alertStatus');
   if (!('Notification' in window) || !isSecureContext) { b.classList.add('hidden'); st.textContent = isSecureContext ? 'This browser has no notifications. New titles still show under "New for you".' : 'Install the app from its web address to get notifications. New titles still show under "New for you".'; return; }
   const on = Notification.permission === 'granted';
-  b.classList.toggle('hidden', on || !S.watches.length);
+  const any = S.watches.length || Object.keys(S.follow).length;
+  b.classList.toggle('hidden', on || !any);
   let bg = false;
   try { const reg = await navigator.serviceWorker.ready; bg = !!(await reg.periodicSync?.getTags())?.includes('sf-check'); } catch {}
   const last = await DB.get('kv', 'lastCheck').catch(() => 0);
-  st.textContent = !S.watches.length ? '' : (on ? (bg ? 'Notifications on. Checks in the background about twice a day, and whenever you open the app.' : 'Notifications on. Checks whenever you open the app. Install it to the home screen for background checks.') : 'Notifications are off.')
+  st.textContent = !any ? '' : (on ? (bg ? 'Notifications on. Checks in the background about twice a day, and whenever you open the app.' : 'Notifications on. Checks whenever you open the app. Install it to the home screen for background checks.') : 'Notifications are off.')
     + (last ? ` Last check: ${new Date(last).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}.` : '');
 }
 async function enableBackground() {
@@ -875,13 +882,37 @@ $('closeFilters').addEventListener('click', () => { document.body.classList.remo
 $('wishBtn').addEventListener('click', () => { location.hash = S.wishOnly ? '' : 'wishlist'; });
 // Seen and wishlist marks, keyed like ratings; saved where alerts can read them too
 $('grid').addEventListener('click', async e => {
+  const fb = e.target.closest('[data-follow]'); if (fb) return toggleFollow(S.shows.get(fb.dataset.follow));
   const b = e.target.closest('.mark'); if (!b) return;
   const id = b.dataset.id, m = b.dataset.mark;
   if (S.marks[id] === m) delete S.marks[id]; else S.marks[id] = m;
   await DB.put('kv', 'marks', S.marks).catch(() => {});
+  const sh = [...S.shows.values()].find(s => rk(s) === id);
+  if (m === 'seen' && S.marks[id] === 'seen' && sh?.showType === 'series' && !followId(sh) && await toggleFollow(sh, true)) return;
   toast(S.marks[id] === 'wish' ? 'Added to your wishlist.' : S.marks[id] === 'seen' ? 'Marked as seen.' : 'Mark removed.');
   softRender();
 });
+// Following a series for new seasons needs its Streaming Availability id. Netflix-only (uNoGS) titles get it
+// once through their IMDb id, which OMDb supplies.
+function followId(s) { if (!s) return null; if (S.follow[s.id]) return s.id; return Object.keys(S.follow).find(k => S.follow[k].local === s.id) || null; }
+async function toggleFollow(s, fromSeen) {
+  if (!s) return false;
+  const cur = followId(s);
+  if (cur) { delete S.follow[cur]; await DB.put('kv', 'follow', S.follow); toast('Stopped following new seasons.'); drawWatches(); softRender(); return true; }
+  let id = s.id;
+  if (id.startsWith('nf')) {
+    const iid = S.ratings.get(rk(s))?.imdbId;
+    if (!/^tt\d+$/.test(iid || '')) { if (!fromSeen) toast("Can't follow this one yet: its IMDb details haven't loaded."); return false; }
+    try { id = (await sa(`/shows/${iid}`, { output_language: 'en' })).id; } catch { if (!fromSeen) toast("Couldn't look this series up. Try again later."); return false; }
+  }
+  S.follow[id] = { country: S.country, title: s.title, local: s.id, t: Date.now() };
+  await DB.put('kv', 'follow', S.follow); await mirrorKeys();
+  await DB.put('kv', 'seasonCheck', { ...((await DB.get('kv', 'seasonCheck')) || {}), [S.country]: ((await DB.get('kv', 'seasonCheck')) || {})[S.country] || Math.floor(Date.now() / 1000) });
+  toast(fromSeen ? "Marked as seen. You'll hear when a new season comes out." : "You'll get an alert when a new season comes out.");
+  if ('Notification' in window && isSecureContext && Notification.permission === 'default') await askNotify();
+  drawWatches(); drawNotif(); softRender();
+  return true;
+}
 $('hideSeen').addEventListener('change', () => { LS.set('hideSeen', $('hideSeen').checked); render(); });
 $('newBtn').addEventListener('click', () => { location.hash = S.newOnly ? '' : 'new'; });
 $('watchList').addEventListener('click', async e => {
@@ -911,16 +942,16 @@ async function checkNow(quiet) {
   if (checking || !self.SFCheck) return;
   checking = true; $('checkNow').disabled = true; if (!quiet) $('alertStatus').textContent = 'Checking…';
   try {
-    const { found, errors } = await SFCheck.run();
-    if (found.length) { try { await SFCheck.notify(await navigator.serviceWorker?.ready, found); } catch {} }
-    await afterCheck(found.length, quiet, errors);
+    const { found, seasons, errors } = await SFCheck.run();
+    if (found.length || seasons.length) { try { await SFCheck.notify(await navigator.serviceWorker?.ready, found, seasons); } catch {} }
+    await afterCheck(found.length + seasons.length, quiet, errors);
   } finally { checking = false; $('checkNow').disabled = false; }
 }
 async function afterCheck(count, quiet, errors) {
   const [shows, ratings] = await Promise.all([DB.all('shows'), DB.all('ratings')]).catch(() => [S.shows, S.ratings]);
   S.shows = shows; S.ratings = ratings; S.watches = (await DB.get('kv', 'watches')) || S.watches; S.fresh = (await DB.get('kv', 'fresh')) || [];
   render(); drawNotif();
-  if (!quiet || count) toast(count ? `${count} new title${count === 1 ? '' : 's'} for you.` : errors ? 'Couldn\'t reach the catalog. Try again later.' : 'Nothing new yet.');
+  if (!quiet || count) toast(count ? `${count} new for you.` : errors ? 'Couldn\'t reach the catalog. Try again later.' : 'Nothing new yet.');
 }
 }
 </script>
