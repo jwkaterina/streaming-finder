@@ -1,0 +1,14 @@
+{
+  "name": "Streaming finder",
+  "short_name": "Streaming",
+  "description": "Every film and series on your services, by country, rating and language, with alerts for new titles.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFF8F1",
+  "theme_color": "#6A56D8",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

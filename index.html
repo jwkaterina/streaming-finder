@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Streaming finder</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#6A56D8">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--font-display:"Fredoka","Nunito",ui-rounded,system-ui,sans-serif;--font-sans:"Nunito",ui-rounded,system-ui,-apple-system,"Segoe UI",sans-serif;--text-xs:.8125rem;--text-sm:.9375rem;--text-base:1.0625rem;--text-lg:1.25rem;--text-xl:1.5rem;--text-2xl:2rem;--text-3xl:2.75rem;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px;--space-6:32px;--space-7:48px;--space-8:64px;--radius-sm:10px;--radius-md:16px;--radius-lg:24px;--radius-xl:32px;--radius-full:999px;--ease-bounce:cubic-bezier(.34,1.56,.64,1);--ease-out:cubic-bezier(.2,.8,.2,1);--duration-fast:120ms;--duration:220ms;--focus-ring:0 0 0 4px color-mix(in srgb,var(--color-primary) 30%,transparent);
+--color-bg:#FFF8F1;--color-surface:#FFFFFF;--color-surface-muted:#FCF1E7;--color-border:#F1E3D7;--color-border-strong:#E3CDBC;--color-text:#2E2A3B;--color-text-muted:#665F78;--color-text-subtle:#958EA6;--color-primary:#6A56D8;--color-primary-hover:#5A47C4;--color-primary-soft:#EEEAFF;--color-on-primary:#FFFFFF;--color-pink:#FFDCE8;--color-pink-ink:#A3355E;--color-peach:#FFE3CF;--color-peach-ink:#9A4A17;--color-butter:#FFF1B8;--color-butter-ink:#755800;--color-mint:#D2F1E0;--color-mint-ink:#2B6E4C;--color-sky:#D6E9FF;--color-sky-ink:#2D5C94;--color-lilac:#E9E1FF;--color-lilac-ink:#5843B5;--color-danger:#C93B57;--shadow-sm:0 2px 6px rgba(46,42,59,.06);--shadow-md:0 6px 20px rgba(106,86,216,.10);--shadow-lg:0 16px 40px rgba(106,86,216,.16);--shadow-pop:0 4px 0 #5A47C4}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--color-bg:#1C1A26;--color-surface:#262335;--color-surface-muted:#2F2B41;--color-border:#3A3551;--color-border-strong:#4D4669;--color-text:#F4F0FB;--color-text-muted:#B7B0CB;--color-text-subtle:#8A839F;--color-primary:#A99BFF;--color-primary-hover:#BCB1FF;--color-primary-soft:#332D57;--color-on-primary:#1C1A26;--color-pink:#45263A;--color-pink-ink:#FFB3CE;--color-peach:#47301F;--color-peach-ink:#FFC39C;--color-butter:#423A1C;--color-butter-ink:#FFE27A;--color-mint:#1F3D30;--color-mint-ink:#9BE3BD;--color-sky:#1F3150;--color-sky-ink:#A8CEFF;--color-lilac:#322A55;--color-lilac-ink:#CBBDFF;--color-danger:#FF8FA5;--shadow-sm:0 2px 6px rgba(0,0,0,.35);--shadow-md:0 6px 20px rgba(0,0,0,.40);--shadow-lg:0 16px 40px rgba(0,0,0,.50);--shadow-pop:0 4px 0 #7D6DE0}}
+:root[data-theme="dark"]{--color-bg:#1C1A26;--color-surface:#262335;--color-surface-muted:#2F2B41;--color-border:#3A3551;--color-border-strong:#4D4669;--color-text:#F4F0FB;--color-text-muted:#B7B0CB;--color-text-subtle:#8A839F;--color-primary:#A99BFF;--color-primary-hover:#BCB1FF;--color-primary-soft:#332D57;--color-on-primary:#1C1A26;--color-pink:#45263A;--color-pink-ink:#FFB3CE;--color-peach:#47301F;--color-peach-ink:#FFC39C;--color-butter:#423A1C;--color-butter-ink:#FFE27A;--color-mint:#1F3D30;--color-mint-ink:#9BE3BD;--color-sky:#1F3150;--color-sky-ink:#A8CEFF;--color-lilac:#322A55;--color-lilac-ink:#CBBDFF;--color-danger:#FF8FA5;--shadow-sm:0 2px 6px rgba(0,0,0,.35);--shadow-md:0 6px 20px rgba(0,0,0,.40);--shadow-lg:0 16px 40px rgba(0,0,0,.50);--shadow-pop:0 4px 0 #7D6DE0}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+html{background:var(--color-bg);color:var(--color-text)}
+body{margin:0;font-family:var(--font-sans);font-size:var(--text-base);line-height:1.55;background:var(--color-bg);color:var(--color-text);-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3{font-family:var(--font-display);font-weight:600;line-height:1.15;margin:0 0 var(--space-3);letter-spacing:-.01em}
+h1{font-size:clamp(2rem,5vw,var(--text-3xl))}h2{font-size:var(--text-xl)}h3{font-size:var(--text-lg)}
+a{color:var(--color-primary);text-decoration-thickness:2px;text-underline-offset:3px}
+:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);min-height:44px;padding:0 var(--space-5);font:700 var(--text-sm)/1 var(--font-sans);border:2px solid transparent;border-radius:var(--radius-full);cursor:pointer;transition:transform var(--duration-fast) var(--ease-bounce),background var(--duration) var(--ease-out),box-shadow var(--duration-fast)}
+.btn:active{transform:translateY(2px) scale(.98)}
+.btn:disabled{opacity:.55;cursor:default;transform:none}
+.btn-primary{background:var(--color-primary);color:var(--color-on-primary);box-shadow:var(--shadow-pop)}
+.btn-primary:hover:not(:disabled){background:var(--color-primary-hover);transform:translateY(-1px)}
+.btn-secondary{background:var(--color-primary-soft);color:var(--color-primary)}
+.btn-ghost{background:transparent;color:var(--color-text);border-color:var(--color-border-strong)}
+.btn-ghost:hover{background:var(--color-surface-muted)}
+.card{background:var(--color-surface);border:2px solid var(--color-border);border-radius:var(--radius-lg);padding:var(--space-5);box-shadow:var(--shadow-md)}
+.input,.select{width:100%;min-height:44px;padding:var(--space-2) var(--space-4);font:inherit;font-size:16px;color:var(--color-text);background:var(--color-surface);border:2px solid var(--color-border-strong);border-radius:var(--radius-md);transition:border-color var(--duration) var(--ease-out),box-shadow var(--duration)}
+.input::placeholder{color:var(--color-text-subtle)}
+.input:focus,.select:focus{border-color:var(--color-primary);box-shadow:var(--focus-ring);outline:none}
+.label{display:block;margin-bottom:var(--space-1);font-weight:700;font-size:var(--text-sm)}
+.chip{display:inline-flex;align-items:center;gap:var(--space-1);padding:3px var(--space-3);border-radius:var(--radius-full);font-weight:700;font-size:var(--text-xs);background:var(--color-lilac);color:var(--color-lilac-ink);white-space:nowrap}
+.chip-pink{background:var(--color-pink);color:var(--color-pink-ink)}.chip-peach{background:var(--color-peach);color:var(--color-peach-ink)}.chip-butter{background:var(--color-butter);color:var(--color-butter-ink)}.chip-mint{background:var(--color-mint);color:var(--color-mint-ink)}.chip-sky{background:var(--color-sky);color:var(--color-sky-ink)}
+
+/* page */
+header{background:var(--color-lilac);color:var(--color-lilac-ink)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3vw,32px)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-4);padding-block:var(--space-5)}
+header h1{margin:0;color:var(--color-text)}
+header p{margin:4px 0 0;color:var(--color-lilac-ink);font-weight:600}
+.usage{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center}
+main .wrap{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:var(--space-6);padding-block:var(--space-6) var(--space-8)}
+@media (max-width:860px){main .wrap{grid-template-columns:minmax(0,1fr)}}
+aside{display:flex;flex-direction:column;gap:var(--space-4);align-self:start}
+@media (min-width:861px){aside{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;padding-bottom:var(--space-2)}}
+.field{display:flex;flex-direction:column}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-3)}
+.services{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.svc{min-height:36px;padding:0 var(--space-3);border-radius:var(--radius-full);border:2px solid var(--color-border-strong);background:var(--color-surface);color:var(--color-text);font:700 var(--text-xs)/1 var(--font-sans);cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:transform var(--duration-fast) var(--ease-bounce)}
+.svc .dot{width:10px;height:10px;border-radius:50%}
+.svc[aria-pressed=true]{background:var(--color-primary-soft);border-color:var(--color-primary);color:var(--color-primary)}
+.svc:active{transform:scale(.95)}
+.seg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--color-surface-muted);border-radius:var(--radius-md);padding:4px;gap:4px}
+.seg button{min-height:36px;border:0;border-radius:var(--radius-full);background:transparent;color:var(--color-text-muted);font:700 var(--text-sm)/1 var(--font-sans);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--color-surface);color:var(--color-primary);box-shadow:var(--shadow-sm)}
+.range{display:flex;align-items:center;gap:var(--space-3)}
+.range input{flex:1;accent-color:var(--color-primary);min-height:32px}
+.range output{font-weight:800;min-width:3.2em;text-align:end}
+.check{display:flex;gap:var(--space-2);align-items:flex-start;font-size:var(--text-sm);cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--color-primary);margin-top:2px;flex:none}
+.hint{font-size:var(--text-xs);color:var(--color-text-muted);margin:4px 0 0}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-3);margin-bottom:var(--space-4)}
+.toolbar .left{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:center}
+.count{font-family:var(--font-display);font-size:var(--text-xl);font-weight:600}
+.status{font-size:var(--text-sm);color:var(--color-text-muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:var(--space-4)}
+.show{display:grid;grid-template-columns:92px minmax(0,1fr);gap:var(--space-4);padding:var(--space-4);border-radius:var(--radius-lg);animation:pop var(--duration) var(--ease-bounce)}
+@keyframes pop{from{transform:scale(.95);opacity:0}to{transform:none;opacity:1}}
+.poster{width:92px;aspect-ratio:2/3;border-radius:var(--radius-md);object-fit:cover;background:var(--color-surface-muted);display:grid;place-items:center;font-size:32px}
+.show h3{font-size:var(--text-base);margin:0 0 2px}
+.meta{font-size:var(--text-xs);color:var(--color-text-muted);margin-bottom:var(--space-2)}
+.facts{font-size:var(--text-xs);color:var(--color-text-muted);line-height:1.5;margin-bottom:var(--space-2)}
+.scores{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:var(--space-2)}
+.where{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:var(--space-2)}
+.where a{text-decoration:none}
+.langs{font-size:var(--text-xs);color:var(--color-text-muted);line-height:1.45}
+.langs b{color:var(--color-text)}
+details.more summary{cursor:pointer;font-size:var(--text-xs);font-weight:700;color:var(--color-primary);margin-top:4px}
+details.more p{font-size:var(--text-sm);margin:6px 0 0}
+.empty{text-align:center;padding:var(--space-7) var(--space-5)}
+.empty .big{font-size:56px;line-height:1}
+.setup{max-width:760px}
+.setup ol{padding-left:1.3em;margin:var(--space-2) 0 var(--space-4)}
+.setup li{margin-bottom:6px}
+.keys{display:grid;gap:var(--space-4);margin:var(--space-4) 0}
+.foot{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-3);margin-top:var(--space-5)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(92vw,520px);z-index:9;display:none}
+.toast.on{display:block;animation:pop var(--duration) var(--ease-bounce)}
+dialog{border:0;padding:0;background:transparent;max-width:min(94vw,640px);width:100%}
+dialog::backdrop{background:rgba(28,26,38,.45)}
+.mobile-only{display:none!important}
+@media (max-width:860px){
+  .mobile-only{display:inline-flex!important}
+  aside{display:none}
+  body.filters-open{overflow:hidden}
+  body.filters-open aside{display:flex;position:fixed;inset:0;z-index:8;background:var(--color-bg);overflow:auto;padding:16px 16px 96px}
+  .sheet-close{position:sticky;top:0;z-index:1;align-self:stretch}
+}
+@media (max-width:600px){header p,.usage .chip{display:none}header .wrap{padding-block:12px}header h1{font-size:1.75rem}}
+.hidden{display:none!important}
+.watch{display:flex;gap:var(--space-2);align-items:flex-start;justify-content:space-between;padding:var(--space-2) var(--space-3);background:var(--color-surface-muted);border-radius:var(--radius-md);font-size:var(--text-sm);margin-top:var(--space-2)}
+.watch button{flex:none;min-height:32px;padding:0 var(--space-3)}
+.stack{display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-3)}
+.newtag{background:var(--color-pink);color:var(--color-pink-ink)}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>Streaming finder</h1>
+      <p>Every film and series on your services, by country, rating and language.</p>
+    </div>
+    <div class="usage">
+      <span class="chip chip-sky" id="useSa" title="Streaming Availability requests made this month; the free plan has a monthly cap">Catalog calls this month: 0</span>
+      <span class="chip chip-mint" id="useUn" title="uNoGS requests made today; the free plan allows 100 a day">Netflix language calls today: 0 of 100</span>
+      <span class="chip chip-butter" id="useOm" title="OMDb requests made today">Ratings calls today: 0</span>
+      <button class="btn btn-ghost" id="openKeys" type="button">API keys</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <aside id="filters">
+      <button class="btn btn-primary mobile-only sheet-close" id="closeFilters" type="button">Show results</button>
+      <div class="card">
+        <div class="field">
+          <label class="label" for="country">Country</label>
+          <select class="select" id="country"><option value="">Loading countries…</option></select>
+        </div>
+        <div class="field" style="margin-top:var(--space-4)">
+          <span class="label">Services</span>
+          <div class="services" id="services"><span class="hint">Pick a country first.</span></div>
+        </div>
+        <label class="check" style="margin-top:var(--space-3)"><input type="checkbox" id="inPlan" checked> Only titles included with the plan (hide rent and buy)</label>
+      </div>
+
+      <div class="card">
+        <span class="label">Show me</span>
+        <div class="seg" id="type">
+          <button type="button" data-v="" aria-pressed="true">All</button>
+          <button type="button" data-v="movie" aria-pressed="false">Movies</button>
+          <button type="button" data-v="series" aria-pressed="false">Series</button>
+          <button type="button" data-v="mini" aria-pressed="false" title="Series with a single season">Mini series</button>
+        </div>
+        <div class="field" style="margin-top:var(--space-4)">
+          <label class="label" for="imdb">Minimum IMDb rating</label>
+          <div class="range"><input type="range" id="imdb" min="0" max="9" step="0.5" value="0"><output id="imdbOut">Any</output></div>
+        </div>
+        <div class="field" style="margin-top:var(--space-3)">
+          <label class="label" for="rt">Minimum Rotten Tomatoes</label>
+          <div class="range"><input type="range" id="rt" min="0" max="95" step="5" value="0"><output id="rtOut">Any</output></div>
+        </div>
+        <div class="row2" style="margin-top:var(--space-4)">
+          <div class="field">
+            <label class="label" for="audio">Audio</label>
+            <select class="select" id="audio"></select>
+          </div>
+          <div class="field">
+            <label class="label" for="subs">Subtitles</label>
+            <select class="select" id="subs"></select>
+          </div>
+        </div>
+        <div class="field" style="margin-top:var(--space-4)">
+          <label class="label" for="genre">Genre</label>
+          <select class="select" id="genre"><option value="">Any</option></select>
+        </div>
+        <div class="row2" style="margin-top:var(--space-4)">
+          <div class="field">
+            <label class="label" for="yearMin">From year</label>
+            <input class="input" id="yearMin" type="number" inputmode="numeric" min="1900" max="2100" placeholder="Any">
+          </div>
+          <div class="field">
+            <label class="label" for="yearMax">To year</label>
+            <input class="input" id="yearMax" type="number" inputmode="numeric" min="1900" max="2100" placeholder="Any">
+          </div>
+        </div>
+        <div class="field" style="margin-top:var(--space-4)">
+          <label class="label" for="q">Title contains</label>
+          <input class="input" id="q" type="search" placeholder="e.g. dune">
+        </div>
+        <div class="field" style="margin-top:var(--space-4)">
+          <label class="label" for="order">Sort by</label>
+          <select class="select" id="order">
+            <option value="imdb">IMDb rating</option>
+            <option value="rt">Rotten Tomatoes</option>
+            <option value="popularity_1year">Popular this year</option>
+            <option value="release_date">Newest</option>
+            <option value="original_title">Title A to Z</option>
+          </select>
+        </div>
+      </div>
+      <div class="card" id="alerts">
+        <h3 style="margin:0 0 4px">Alerts</h3>
+        <p class="hint" style="margin:0">Get a notification when new titles match your filters.</p>
+        <div class="stack">
+          <button class="btn btn-secondary" id="addWatch" type="button">Alert me about titles like these</button>
+          <div id="watchList"></div>
+          <button class="btn btn-ghost" id="notifBtn" type="button">Turn on notifications</button>
+          <button class="btn btn-ghost" id="checkNow" type="button">Check for new titles now</button>
+        </div>
+        <p class="hint" id="alertStatus"></p>
+      </div>
+    </aside>
+
+    <section aria-live="polite">
+      <div class="toolbar">
+        <div class="left">
+          <span class="count" id="count">0 titles</span>
+          <button class="chip newtag hidden" id="newBtn" type="button" style="border:0;cursor:pointer;min-height:32px">New for you</button>
+          <span class="status" id="status"></span>
+        </div>
+        <div class="left">
+          <button class="btn btn-secondary mobile-only" id="filtersBtn" type="button">Filters and alerts</button>
+          <button class="btn btn-ghost" id="exportBtn" type="button">Copy list</button>
+        </div>
+      </div>
+      <div id="setup" class="card setup hidden"></div>
+      <div class="grid" id="grid"></div>
+      <div id="empty" class="card empty hidden"></div>
+      <div class="foot">
+        <button class="btn btn-primary" id="loadMore" type="button">Load more from the catalog</button>
+        <button class="btn btn-secondary" id="loadAll" type="button">Load next 500 titles</button>
+      </div>
+      <p class="hint" style="text-align:center;margin-top:var(--space-3)" id="footHint">Everything you load is saved on this computer, so filters work instantly and the next visit costs no calls.</p>
+    </section>
+  </div>
+</main>
+
+<dialog id="keysDlg">
+  <form class="card setup" method="dialog" id="keysForm">
+    <h2>Your API keys</h2>
+    <p class="hint" style="font-size:var(--text-sm)">Keys stay in this browser only and go straight to each service.</p>
+    <div class="keys">
+      <div class="field">
+        <label class="label" for="saKey">Streaming Availability key (RapidAPI or Movie of the Night)</label>
+        <input class="input" id="saKey" autocomplete="off" spellcheck="false" placeholder="Paste key">
+      </div>
+      <div class="field">
+        <label class="label" for="omKey">OMDb key (adds IMDb and Rotten Tomatoes)</label>
+        <input class="input" id="omKey" autocomplete="off" spellcheck="false" placeholder="Paste key">
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:var(--space-3)">
+      <button class="btn btn-primary" id="saveKeys" type="submit">Save keys</button>
+      <button class="btn btn-ghost" id="closeKeys" type="button">Close</button>
+      <button class="btn btn-ghost" id="clearCache" type="button">Clear saved catalog</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast card" id="toast" role="status"></div>
+
+<script src="checker.js"></script>
+<script>
+{
+/* ---------- tiny helpers ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('sf.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('sf.' + k, JSON.stringify(v)); } catch {} }
+};
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`; };
+let toastT;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4000); }
+
+/* ---------- IndexedDB store ---------- */
+const DB = (() => {
+  let dbp;
+  const open = () => dbp ??= new Promise((res, rej) => {
+    const r = indexedDB.open('streaming-finder', 1);
+    r.onupgradeneeded = () => { const d = r.result; for (const s of ['shows', 'ratings', 'kv']) d.createObjectStore(s); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const tx = async (store, mode, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction(store, mode); const s = t.objectStore(store); const out = fn(s); t.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); t.onerror = () => rej(t.error); }); };
+  return {
+    get: (s, k) => tx(s, 'readonly', st => st.get(k)),
+    put: (s, k, v) => tx(s, 'readwrite', st => { st.put(v, k); }),
+    putMany: (s, pairs) => tx(s, 'readwrite', st => { for (const [k, v] of pairs) st.put(v, k); }),
+    all: async s => { const d = await open(); return new Promise((res, rej) => { const out = new Map(); const r = d.transaction(s).objectStore(s).openCursor(); r.onsuccess = () => { const c = r.result; if (c) { out.set(c.key, c.value); c.continue(); } else res(out); }; r.onerror = () => rej(r.error); }); },
+    clear: s => tx(s, 'readwrite', st => { st.clear(); })
+  };
+})();
+
+/* ---------- languages ---------- */
+const LANGS = [
+  ['eng','English',['en']],['spa','Spanish',['es']],['fra','French',['fre','fr']],['deu','German',['ger','de']],['ita','Italian',['it']],
+  ['por','Portuguese',['pt']],['ukr','Ukrainian',['uk']],['rus','Russian',['ru']],['pol','Polish',['pl']],['nld','Dutch',['dut','nl']],
+  ['swe','Swedish',['sv']],['nor','Norwegian',['nob','nno','no','nb']],['dan','Danish',['da']],['fin','Finnish',['fi']],['ces','Czech',['cze','cs']],
+  ['slk','Slovak',['slo','sk']],['hun','Hungarian',['hu']],['ron','Romanian',['rum','ro']],['bul','Bulgarian',['bg']],['hrv','Croatian',['hr']],
+  ['srp','Serbian',['sr']],['slv','Slovenian',['sl']],['ell','Greek',['gre','el']],['tur','Turkish',['tr']],['heb','Hebrew',['he']],
+  ['ara','Arabic',['ar']],['hin','Hindi',['hi']],['tam','Tamil',['ta']],['tel','Telugu',['te']],['jpn','Japanese',['ja']],['kor','Korean',['ko']],
+  ['zho','Chinese',['chi','cmn','zh']],['yue','Cantonese',[]],['tha','Thai',['th']],['vie','Vietnamese',['vi']],['ind','Indonesian',['id']],
+  ['msa','Malay',['may','ms']],['fil','Filipino',['tgl']],['cat','Catalan',['ca']],['eus','Basque',['baq','eu']],['est','Estonian',['et']],
+  ['lav','Latvian',['lv']],['lit','Lithuanian',['lt']],['isl','Icelandic',['ice','is']]
+];
+const LANG_ALIAS = {}; const LANG_NAME = {};
+for (const [c, n, al] of LANGS) { LANG_ALIAS[c] = c; LANG_NAME[c] = n; for (const a of al) LANG_ALIAS[a] = c; }
+const canon = code => LANG_ALIAS[(code || '').toLowerCase()] || (code || '').toLowerCase();
+const langName = code => LANG_NAME[canon(code)] || (() => { try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code); } catch { return code; } })();
+
+/* ---------- API calls ---------- */
+const keys = () => ({ sa: LS.get('saKey', ''), om: LS.get('omKey', '') });
+function bump(which) {
+  const u = LS.get('usage', {}); const d = today();
+  if (u.day !== d) { u.day = d; u.sa = 0; u.om = 0; u.un = 0; }
+  u[which] = (u[which] || 0) + 1;
+  const m = today().slice(0, 7).replace(/-$/, '');
+  if (which === 'sa') { if (u.month !== m) { u.month = m; u.saMonth = 0; } u.saMonth = (u.saMonth || 0) + 1; }
+  LS.set('usage', u); showUsage();
+}
+function showUsage() {
+  const u = LS.get('usage', {}); const ok = u.day === today();
+  const m = today().slice(0, 7).replace(/-$/, '');
+  $('useSa').textContent = `Catalog calls this month: ${u.month === m ? u.saMonth || 0 : 0}`;
+  $('useOm').textContent = `Ratings calls today: ${ok ? u.om || 0 : 0}`;
+  $('useUn').textContent = `Netflix language calls today: ${ok ? u.un || 0 : 0} of 100`;
+}
+async function sa(path, params = {}) {
+  const key = keys().sa;
+  if (!key) throw new Error('nokey');
+  const direct = key.startsWith('motn-key-');
+  const base = direct ? 'https://api.movieofthenight.com/v4' : 'https://streaming-availability.p.rapidapi.com';
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString();
+  const headers = direct ? { 'X-API-Key': key } : { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': 'streaming-availability.p.rapidapi.com' };
+  bump('sa');
+  const r = await fetch(`${base}${path}${qs ? '?' + qs : ''}`, { headers });
+  if (r.status === 429) throw new Error('Daily catalog limit reached for your plan. Saved titles still work; try again tomorrow.');
+  if (r.status === 401 || r.status === 403) throw new Error('The Streaming Availability key was refused. Check it under API keys (and that you subscribed to the free plan).');
+  if (!r.ok) throw new Error(`Catalog request failed (${r.status}). ${(await r.text()).slice(0, 160)}`);
+  return r.json();
+}
+// Ratings are keyed by IMDb id, or for Netflix-only (uNoGS) titles by their own id, looked up by title and year
+// because uNoGS often carries the IMDb id of an older film with the same name.
+const rk = s => s.imdbId || s.id;
+async function omdb(show) {
+  const key = keys().om;
+  if (!key) return null;
+  const q = show.imdbId ? `i=${encodeURIComponent(show.imdbId)}`
+    : `t=${encodeURIComponent(show.title)}${show.releaseYear ? `&y=${show.releaseYear}` : ''}&type=${show.showType === 'series' ? 'series' : 'movie'}`;
+  bump('om');
+  const r = await fetch(`https://www.omdbapi.com/?apikey=${encodeURIComponent(key)}&${q}`);
+  const j = await r.json();
+  if (j.Response === 'False') {
+    if (/limit/i.test(j.Error || '')) throw new Error('omdb-limit');
+    if (/invalid api key/i.test(j.Error || '')) throw new Error('omdb-key');
+    return { imdb: null, rt: null, country: '', v: 2, t: Date.now() };
+  }
+  const rtS = (j.Ratings || []).find(x => x.Source === 'Rotten Tomatoes')?.Value;
+  const country = j.Country && j.Country !== 'N/A' ? j.Country : '';
+  const genre = j.Genre && j.Genre !== 'N/A' ? j.Genre : '';
+  const seasons = parseInt(j.totalSeasons) || null;
+  const years = j.Year && j.Year !== 'N/A' ? String(j.Year).replace(/[-–]/, '–') : '';
+  return { imdb: parseFloat(j.imdbRating) || null, rt: rtS ? parseInt(rtS) : null, votes: j.imdbVotes, country, genre, seasons, years, imdbId: j.imdbID, v: 2, t: Date.now() };
+}
+
+/* ---------- state ---------- */
+const S = {
+  countries: null,           // {code: country}
+  shows: new Map(),          // id -> show
+  ratings: new Map(),        // imdbId -> {imdb, rt}
+  country: LS.get('country', ''),
+  services: LS.get('services', {}), // country -> [ids]
+  type: LS.get('type', ''),
+  queries: LS.get('queries', {}),   // server query key -> {cursor, done}
+  busy: false, watches: [], fresh: [], newOnly: false, seenFresh: 0
+};
+
+/* ---------- filters ---------- */
+const F = () => ({
+  imdb: +$('imdb').value, rt: +$('rt').value, audio: $('audio').value, subs: $('subs').value,
+  genre: $('genre').value, yearMin: +$('yearMin').value || 0, yearMax: +$('yearMax').value || 0, q: $('q').value.trim().toLowerCase(),
+  order: $('order').value, inPlan: $('inPlan').checked
+});
+const PLAN_TYPES = ['subscription', 'free', 'addon'];
+function chosenServices() { return S.services[S.country] || []; }
+function optionsFor(show) {
+  const f = F(); const svc = chosenServices();
+  const nf = show._nf?.[S.country];
+  return (show.streamingOptions?.[S.country] || []).filter(o =>
+    (!svc.length || svc.includes(o.service.id)) && (!f.inPlan || PLAN_TYPES.includes(o.type)))
+    .map(o => o.service.id !== 'netflix' || !nf ? o : {
+      ...o,
+      audios: (o.audios || []).concat(nf.audios.map(language => ({ language }))),
+      subtitles: (o.subtitles || []).concat(nf.subs.map(language => ({ locale: { language } })))
+    });
+}
+/* uNoGS fills the gap in Netflix language data: it filters Netflix by audio and subtitle language server-side. */
+function unogsPlan() {
+  const f = F(); const svc = chosenServices();
+  const netflix = (!svc.length || svc.includes('netflix')) && S.countries?.[S.country]?.services.some(s => s.id === 'netflix');
+  const use = !S.unogsOff && netflix && !!(f.audio || f.subs);
+  const p = { country: S.country, audio: f.audio ? LANG_NAME[f.audio] : '', subtitle: f.subs ? LANG_NAME[f.subs] : '', type: S.type === 'mini' ? 'series' : S.type, query: f.q };
+  return { use, onlyNetflix: use && svc.length === 1, p, key: 'u|' + JSON.stringify(p) };
+}
+function queryDone() {
+  const u = unogsPlan();
+  const saDone = u.onlyNetflix || S.queries[serverQuery().key]?.done;
+  const uDone = !u.use || S.queries[u.key]?.done;
+  return !!(saDone && uDone);
+}
+async function unogsCountryId(code) {
+  let c = await DB.get('kv', 'unogsCountries').catch(() => null);
+  if (!c || Date.now() - c.t > 30 * 864e5) {
+    const j = await unogs('/countries', {});
+    c = { t: Date.now(), map: Object.fromEntries((j.results || []).map(x => [String(x.countrycode).trim().toLowerCase(), x.id])) };
+    await DB.put('kv', 'unogsCountries', c);
+  }
+  return c.map[code];
+}
+async function unogs(path, params) {
+  const key = keys().sa;
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString();
+  bump('un');
+  const r = await fetch(`https://unogsng.p.rapidapi.com${path}${qs ? '?' + qs : ''}`, { headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': 'unogsng.p.rapidapi.com' } });
+  if (r.status === 403) { S.unogsOff = true; throw new Error('unogs-off'); }
+  if (r.status === 429) { S.unogsOff = true; throw new Error('unogs-limit'); }
+  if (!r.ok) throw new Error(`Netflix language search failed (${r.status}).`);
+  return r.json();
+}
+async function unogsPage(u) {
+  const q = S.queries[u.key] || {};
+  const cid = await unogsCountryId(u.p.country);
+  if (!cid) { S.queries[u.key] = { done: true }; return 0; }
+  const off = q.offset || 0;
+  const j = await unogs('/search', { countrylist: cid, audio: u.p.audio, subtitle: u.p.subtitle, audiosubtitle_andor: 'and', type: u.p.type, query: u.p.query, limit: 100, offset: off });
+  const res = j.results || [];
+  // match to an already-loaded title by name and year, not by uNoGS's IMDb id (often wrong)
+  const norm = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const byName = new Map(); for (const s of S.shows.values()) if (!s.id.startsWith('nf')) byName.set(norm(s.title) + '|' + (s.releaseYear || s.firstAirYear || 0), s);
+  const find = (t, y) => byName.get(norm(t) + '|' + y) || byName.get(norm(t) + '|' + (y - 1)) || byName.get(norm(t) + '|' + (y + 1));
+  const pairs = []; const c = u.p.country;
+  const aud = u.p.audio ? [canon(F().audio)] : []; const sub = u.p.subtitle ? [canon(F().subs)] : [];
+  for (const x of res) {
+    let s = find(decodeHtml(x.title), +x.year || 0) || S.shows.get('nf' + x.nfid);
+    if (!s) {
+      const yr = +x.year || 0; const img = [x.poster, x.img].find(v => /^https:\/\//.test(v || '') && !/N\/A/.test(v));
+      s = { id: 'nf' + x.nfid, imdbId: '', title: decodeHtml(x.title), originalTitle: decodeHtml(x.title), overview: decodeHtml(x.synopsis),
+        showType: x.vtype === 'series' ? 'series' : 'movie', releaseYear: yr, firstAirYear: yr, genres: [], rating: 0,
+        imageSet: img ? { verticalPoster: { w240: img } } : {}, streamingOptions: {} };
+    }
+    s.streamingOptions ||= {};
+    const opts = s.streamingOptions[c] ||= [];
+    if (!opts.some(o => o.service.id === 'netflix'))
+      opts.push({ service: { id: 'netflix', name: 'Netflix' }, type: 'subscription', link: `https://www.netflix.com/title/${encodeURIComponent(x.nfid)}`, audios: [], subtitles: [] });
+    s._nf ||= {}; const nf = s._nf[c] ||= { audios: [], subs: [] };
+    for (const a of aud) if (!nf.audios.includes(a)) nf.audios.push(a);
+    for (const a of sub) if (!nf.subs.includes(a)) nf.subs.push(a);
+    S.shows.set(s.id, s); pairs.push([s.id, s]);
+  }
+  await DB.putMany('shows', pairs);
+  const total = +j.total || 0;
+  S.queries[u.key] = { offset: off + res.length, done: !res.length || off + res.length >= total, t: Date.now() };
+  LS.set('queries', S.queries);
+  return res.length;
+}
+function decodeHtml(s) { const t = document.createElement('textarea'); t.innerHTML = String(s ?? ''); return t.value; }
+function serverQuery() {
+  const f = F(); const c = S.countries?.[S.country]; const svc = chosenServices();
+  const catalogs = [];
+  for (const id of svc) {
+    if (!f.inPlan) { catalogs.push(id); continue; }
+    const types = c?.services.find(s => s.id === id)?.streamingOptionTypes || {};
+    for (const t of PLAN_TYPES) if (types[t]) catalogs.push(`${id}.${t}`);
+  }
+  const sortServer = ['imdb', 'rt'].includes(f.order) ? 'rating' : f.order;
+  const p = {
+    country: S.country, catalogs: catalogs.join(','), show_type: S.type === 'mini' ? 'series' : S.type, genres: f.genre,
+    year_min: f.yearMin > 1000 ? f.yearMin : '', year_max: f.yearMax > 1000 ? f.yearMax : '', keyword: f.q, order_by: sortServer,
+    order_direction: ['original_title'].includes(sortServer) ? 'asc' : 'desc',
+    // their own 0-100 score tracks IMDb closely; keep a 1-point safety margin
+    rating_min: f.imdb ? Math.max(0, Math.round(f.imdb * 10) - 10) : '',
+    series_granularity: 'show', output_language: 'en'
+  };
+  return { p, key: JSON.stringify(p) };
+}
+// Like IMDb: a mini series has a single year ("2026"), a series a run ("2026–" or "2016–2023").
+// Without IMDb's year (OMDb), fall back to: one season = mini series.
+const seasonsOf = s => s.seasonCount || S.ratings.get(rk(s))?.seasons || null;
+const kindOf = s => {
+  if (s.showType !== 'series') return 'movie';
+  const y = S.ratings.get(rk(s))?.years;
+  if (y) return /^\d{4}$/.test(y) ? 'mini' : 'series';
+  return seasonsOf(s) === 1 ? 'mini' : 'series';
+};
+function typeMatch(s) { return S.type === 'mini' ? kindOf(s) === 'mini' : S.type === 'series' ? kindOf(s) === 'series' : s.showType === S.type; }
+function matches(show, lenient) {
+  const f = F();
+  if (S.type && !typeMatch(show)) return false;
+  const opts = optionsFor(show); if (!opts.length) return false;
+  if (f.q && !(`${show.title} ${show.originalTitle}`.toLowerCase().includes(f.q))) return false;
+  if (f.genre && !(show.genres || []).some(g => g.id === f.genre)) return false;
+  const yr = show.releaseYear || show.firstAirYear || 0;
+  if (f.yearMin > 1000 && yr < f.yearMin) return false;
+  if (f.yearMax > 1000 && yr > f.yearMax) return false;
+  if (f.audio && !opts.some(o => (o.audios || []).some(a => canon(a.language) === f.audio))) return false;
+  if (f.subs && !opts.some(o => (o.subtitles || []).some(s => canon(s.locale?.language) === f.subs))) return false;
+  const r = S.ratings.get(rk(show));
+  // lenient: a title whose OMDb ratings haven't loaded yet still counts (used while deciding how much to load)
+  if (f.imdb) { const v = r?.imdb ?? (keys().om ? null : show.rating / 10); if (v == null ? !(lenient && keys().om && !r) : v < f.imdb) return false; }
+  if (f.rt) { if (r?.rt == null ? !(lenient && keys().om && !r) : r.rt < f.rt) return false; }
+  return true;
+}
+function sorter(order) {
+  const imdbOf = s => S.ratings.get(rk(s))?.imdb ?? (s.rating / 10) - .001;
+  const rtOf = s => S.ratings.get(rk(s))?.rt ?? -1;
+  const yr = s => s.releaseYear || s.lastAirYear || s.firstAirYear || 0;
+  return {
+    imdb: (a, b) => imdbOf(b) - imdbOf(a),
+    rt: (a, b) => rtOf(b) - rtOf(a) || imdbOf(b) - imdbOf(a),
+    release_date: (a, b) => yr(b) - yr(a),
+    original_title: (a, b) => a.title.localeCompare(b.title),
+    popularity_1year: (a, b) => (a._rank ?? 1e9) - (b._rank ?? 1e9)
+  }[order] || ((a, b) => 0);
+}
+
+/* ---------- render ---------- */
+const TINTS = ['chip-pink', 'chip-mint', 'chip-sky', 'chip-peach', 'chip-butter', ''];
+const TYPE_LABEL = { subscription: '', free: 'free', addon: 'add-on', rent: 'rent', buy: 'buy' };
+const genresOf = (s, r) => (s.genres || []).length ? s.genres.slice(0, 3).map(g => g.name).join(', ') : (r?.genre || '');
+function card(show) {
+  const r = S.ratings.get(rk(show));
+  const opts = optionsFor(show);
+  const yr = show.showType === 'series' ? (S.ratings.get(rk(show))?.years || `${show.firstAirYear || ''}${show.lastAirYear && show.lastAirYear !== show.firstAirYear ? '–' + show.lastAirYear : ''}`) : (show.releaseYear || '');
+  const seen = new Set(); const where = [];
+  for (const o of opts) {
+    const k = o.service.id + o.type + (o.addon?.id || ''); if (seen.has(k)) continue; seen.add(k);
+    const lbl = o.addon ? o.addon.name : o.service.name; const t = TYPE_LABEL[o.type];
+    const tint = TINTS[[...o.service.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 5];
+    const link = /^https:\/\//.test(o.link) ? o.link : '';
+    where.push(link ? `<a href="${esc(link)}" target="_blank" rel="noopener"><span class="chip ${tint}">${esc(lbl)}${t ? ' · ' + t : ''} ↗</span></a>` : `<span class="chip ${tint}">${esc(lbl)}</span>`);
+  }
+  const poster = show.imageSet?.verticalPoster?.w240;
+  const scores = [];
+  if (r?.imdb != null) scores.push(`<span class="chip chip-butter">IMDb ${r.imdb.toFixed(1)}</span>`);
+  else if (show.rating) scores.push(`<span class="chip chip-butter" title="Streaming Availability's own score; IMDb loads once ratings are fetched">Score ${(show.rating / 10).toFixed(1)}</span>`);
+  if (r?.rt != null) scores.push(`<span class="chip chip-pink">🍅 ${r.rt}%</span>`);
+  else if (r && keys().om) scores.push(`<span class="chip">No Rotten Tomatoes</span>`);
+  else if (keys().om) scores.push(`<span class="chip">Checking ratings…</span>`);
+  const iid = show.imdbId || r?.imdbId;
+  const imdbLink = /^tt\d+$/.test(iid || '') ? `https://www.imdb.com/title/${iid}/` : '';
+  return `<article class="card show">
+    ${poster && /^https:\/\//.test(poster) ? `<img class="poster" src="${esc(poster)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<div class="poster">${show.showType === 'series' ? '📺' : '🎬'}</div>`}
+    <div>
+      <h3>${imdbLink ? `<a href="${esc(imdbLink)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">${esc(show.title)}</a>` : esc(show.title)}</h3>
+      <div class="facts"><div>${esc({ movie: 'Movie', series: 'Series', mini: 'Mini series' }[kindOf(show)])} · ${esc(yr)}${seasonsOf(show) > 1 ? ` · ${esc(seasonsOf(show))} seasons` : ''}</div>
+      ${r?.country ? `<div title="Country of origin">🌍 ${esc(r.country)}</div>` : ''}
+      ${genresOf(show, r) ? `<div>${esc(genresOf(show, r))}</div>` : ''}</div>
+      <div class="scores">${scores.join('')}</div>
+      <div class="where">${where.join('')}</div>
+      ${show.overview ? `<details class="more"><summary>About</summary><p>${esc(show.overview)}</p></details>` : ''}
+    </div>
+  </article>`;
+}
+let visible = [];
+const PAGE = 120;
+let shown = PAGE;
+function render() {
+  const f = F();
+  visible = S.newOnly
+    ? S.fresh.map(x => S.shows.get(x.id)).filter(Boolean)
+    : [...S.shows.values()].filter(matches).sort(sorter(f.order));
+  drawNewBtn();
+  $('count').textContent = `${visible.length.toLocaleString()} title${visible.length === 1 ? '' : 's'}`;
+  $('grid').innerHTML = visible.slice(0, shown).map(card).join('');
+  const qs = { done: queryDone() };
+  const noKey = !keys().sa;
+  $('loadMore').disabled = S.busy || noKey || !S.country || qs?.done;
+  $('loadAll').disabled = S.busy || noKey || !S.country || qs?.done;
+  if (visible.length > shown) { $('loadMore').textContent = `Show ${Math.min(PAGE, visible.length - shown)} more`; }
+  else $('loadMore').textContent = qs?.done ? 'All loaded for these filters' : 'Load more from the catalog';
+  if (visible.length > shown) $('loadMore').disabled = false;
+  const e = $('empty');
+  if (!visible.length && !noKey && S.country) {
+    e.classList.remove('hidden');
+    e.innerHTML = qs?.done
+      ? `<div class="big">🍿</div><p>Nothing matches these filters yet. Try loosening a rating or language.</p>`
+      : `<div class="big">🍿</div><p>${S.shows.size ? 'No matches in what is loaded so far. Rare languages can take a few pages to find.' : 'Nothing saved for these filters yet. Load it from the catalog ✨'}</p><button class="btn btn-primary" type="button" id="emptyLoad">${S.shows.size ? 'Keep searching' : 'Load titles'}</button>`;
+    $('emptyLoad')?.addEventListener('click', () => fetchPages(15, 24));
+  } else e.classList.add('hidden');
+  queueRatings();
+}
+
+/* ---------- loading catalog pages ---------- */
+// Audio, subtitle and Rotten Tomatoes filters can't be sent to the catalog, so keep
+// loading pages until enough titles pass them (target) or the page budget (max) runs out.
+async function fetchPages(max, target = 0) {
+  if (S.busy) return;
+  const { p, key } = serverQuery();
+  S.busy = true; render();
+  let n = 0, checked = 0;
+  const cands = () => { let c = 0; for (const s of S.shows.values()) if (matches(s, true)) c++; return c; };
+  const start = cands();
+  try {
+    while (n < max) {
+      const u = unogsPlan();
+      if (u.use && !S.queries[u.key]?.done) {
+        $('status').textContent = `Searching Netflix by language… ${cands() - start} new matches`;
+        try { checked += await unogsPage(u); n++; render(); if (target && cands() - start >= target) break; continue; }
+        catch (e) {
+          if (e.message === 'unogs-off') toast('Netflix language search is off: subscribe to uNoGS on RapidAPI to turn it on.');
+          else if (e.message === 'unogs-limit') toast('Netflix language search hit its daily limit. Back tomorrow.');
+          else throw e;
+          if (u.onlyNetflix) break;
+        }
+      }
+      if (u.use && u.onlyNetflix) break;
+      const q = S.queries[key] || {};
+      if (q.done) break;
+      $('status').textContent = `Checked ${checked} titles, ${cands() - start} new matches…`;
+      const res = await sa('/shows/search/filters', { ...p, cursor: q.cursor || '' });
+      const base = (q.count || 0);
+      const pairs = [];
+      res.shows.forEach((s, i) => {
+        const old = S.shows.get(s.id);
+        s._rank = Math.min(old?._rank ?? 1e9, p.order_by.startsWith('popularity') ? base + i : 1e9);
+        if (old?.streamingOptions) s.streamingOptions = { ...old.streamingOptions, ...s.streamingOptions };
+        if (old?._nf) s._nf = old._nf;
+        S.shows.set(s.id, s); pairs.push([s.id, s]);
+      });
+      await DB.putMany('shows', pairs);
+      S.queries[key] = { cursor: res.nextCursor || '', done: !res.hasMore, count: base + res.shows.length, t: Date.now() };
+      LS.set('queries', S.queries);
+      n++; checked += res.shows.length;
+      render();
+      if (target && cands() - start >= target) break;
+    }
+    const found = cands() - start;
+    $('status').textContent = S.lastMsg = `Checked ${checked} titles from the catalog (${n} call${n === 1 ? '' : 's'}), ${found} new match${found === 1 ? '' : 'es'}.`;
+  } catch (err) {
+    if (err.message === 'nokey') openKeys(); else { $('status').textContent = ''; toast(err.message); }
+  } finally { S.busy = false; render(); }
+}
+
+/* ---------- ratings enrichment (OMDb) ---------- */
+let rq = false, omStop = false;
+async function queueRatings() {
+  if (rq || omStop || !keys().om) return;
+  rq = true; let fetched = 0;
+  try {
+    // rate what is on screen first, then every title the rating filters still need to judge
+    const f = F();
+    const pool = (f.imdb || f.rt || ['imdb', 'rt'].includes(f.order))
+      ? [...S.shows.values()].filter(s => matches(s, true)) // only titles that pass every non-rating filter, to spare the daily OMDb limit
+      : visible.slice(0, shown);
+    const stale = s => { const r = S.ratings.get(rk(s)); return r?.v !== 2 || (s.showType === 'series' && !('years' in r)) || (!(s.genres || []).length && !('genre' in r)); };
+    const todo = pool.filter(stale).slice(0, 400);
+    let done = 0;
+    for (let i = 0; i < todo.length; i += 4) {
+      const batch = todo.slice(i, i + 4);
+      const got = await Promise.all(batch.map(s => omdb(s).then(r => [rk(s), r]).catch(e => { if (e.message === 'omdb-limit' || e.message === 'omdb-key') throw e; return null; })));
+      const pairs = got.filter(x => x && x[1]);
+      for (const [k, v] of pairs) S.ratings.set(k, v);
+      await DB.putMany('ratings', pairs);
+      done += batch.length; fetched += pairs.length;
+      if (!S.busy) $('status').textContent = `Fetching ratings ${done}/${todo.length}…`;
+      if (done % 20 === 0 || done === todo.length) softRender();
+    }
+    if (todo.length && !S.busy) $('status').textContent = S.lastMsg || '';
+  } catch (e) {
+    omStop = true;
+    toast(e.message === 'omdb-key' ? 'The OMDb key was refused. Check it under API keys.' : 'OMDb daily limit reached. Ratings fill in again tomorrow.');
+    $('status').textContent = '';
+  } finally { rq = false; if (fetched) softRender(); }
+}
+let sr;
+function softRender() { cancelAnimationFrame(sr); sr = requestAnimationFrame(() => { const y = scrollY; render(); scrollTo(0, y); }); }
+
+/* ---------- countries, services, genres ---------- */
+async function loadCountries() {
+  let c = await DB.get('kv', 'countries').catch(() => null);
+  if (!c || Date.now() - c.t > 14 * 864e5) {
+    if (!keys().sa) { $('country').innerHTML = '<option value="">Add your key first</option>'; return; }
+    try {
+      const data = await sa('/countries', { output_language: 'en' });
+      c = { t: Date.now(), data }; await DB.put('kv', 'countries', c);
+    } catch (e) { if (!c) { toast(e.message === 'nokey' ? 'Add your key first.' : e.message); return; } }
+  }
+  S.countries = c.data;
+  const list = Object.values(S.countries).sort((a, b) => a.name.localeCompare(b.name));
+  if (!S.countries[S.country]) { const guess = (navigator.language.split('-')[1] || 'us').toLowerCase(); S.country = S.countries[guess] ? guess : S.countries.us ? 'us' : list[0].countryCode; }
+  $('country').innerHTML = list.map(x => `<option value="${esc(x.countryCode)}">${esc(x.name)}</option>`).join('');
+  $('country').value = S.country;
+  drawServices();
+}
+function drawServices() {
+  const c = S.countries?.[S.country]; if (!c) return;
+  const sel = chosenServices();
+  $('services').innerHTML = c.services.map(s => `<button type="button" class="svc" data-id="${esc(s.id)}" aria-pressed="${sel.includes(s.id)}"><span class="dot" style="background:${/^#[0-9a-f]{3,8}$/i.test(s.themeColorCode) ? s.themeColorCode : 'var(--color-primary)'}"></span>${esc(s.name)}</button>`).join('')
+    + `<p class="hint" style="width:100%">${sel.length ? `${sel.length} picked.` : 'None picked means all services.'}</p>`;
+}
+async function loadGenres() {
+  let g = await DB.get('kv', 'genres').catch(() => null);
+  if (!g && keys().sa) { try { g = { t: Date.now(), data: await sa('/genres', { output_language: 'en' }) }; await DB.put('kv', 'genres', g); } catch {} }
+  if (g) { const cur = $('genre').value || LS.get('genre', ''); $('genre').innerHTML = '<option value="">Any</option>' + g.data.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join(''); $('genre').value = cur; }
+}
+function drawLangs() {
+  const opts = ['<option value="">Any</option>'].concat(LANGS.slice().sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<option value="${c}">${n}</option>`));
+  for (const id of ['audio', 'subs']) { $(id).innerHTML = opts.join(''); $(id).value = LS.get(id, ''); }
+}
+
+/* ---------- setup screen ---------- */
+function drawSetup() {
+  const k = keys(); const el = $('setup');
+  if (k.sa) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  el.innerHTML = `<h2>Two free keys and you're in</h2>
+  <p>The app reads catalogs from <b>Streaming Availability</b> and ratings from <b>OMDb</b>. Both are free.</p>
+  <h3>1. Streaming Availability (catalogs, languages)</h3>
+  <ol>
+    <li>Open <a href="https://rapidapi.com/movie-of-the-night-movie-of-the-night-default/api/streaming-availability/pricing" target="_blank" rel="noopener">Streaming Availability on RapidAPI</a> and sign up (Google sign-in works).</li>
+    <li>On the Pricing tab, subscribe to the free <b>Basic</b> plan. No card needed. It has a monthly request cap, which the pricing page shows; each page of 20 titles is one request.</li>
+    <li>Go to the Playground or Endpoints tab and copy the value of <b>X-RapidAPI-Key</b>.</li>
+  </ol>
+  <h3>2. OMDb (IMDb and Rotten Tomatoes)</h3>
+  <ol>
+    <li>Open <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">omdbapi.com/apikey.aspx</a>, pick <b>FREE (1,000 daily limit)</b> and enter your email.</li>
+    <li>Click the activation link in the email. The key is in that email too.</li>
+  </ol>
+  <h3>3. uNoGS (optional, for Netflix languages)</h3>
+  <ol>
+    <li>Subscribe to <a href="https://rapidapi.com/unogs/api/unogsng/pricing" target="_blank" rel="noopener">uNoGS on RapidAPI</a> with the same account. It uses the same key, so there's nothing extra to paste.</li>
+  </ol>
+  <button class="btn btn-primary" type="button" id="setupKeys">Paste my keys</button>`;
+  $('setupKeys').addEventListener('click', openKeys);
+}
+function openKeys() { const k = keys(); $('saKey').value = k.sa; $('omKey').value = k.om; $('keysDlg').showModal(); }
+
+/* ---------- export ---------- */
+function rowsForExport() {
+  return visible.map(s => { const r = S.ratings.get(rk(s)); const o = optionsFor(s); return {
+    Title: s.title, Type: s.showType, Year: String(s.releaseYear || s.firstAirYear || ''),
+    Country: r?.country || '', IMDb: r?.imdb != null ? String(r.imdb) : '', 'Rotten Tomatoes': r?.rt != null ? r.rt + '%' : '',
+    Services: [...new Set(o.map(x => x.service.name))].join(', '),
+    Audio: [...new Set(o.flatMap(x => (x.audios || []).map(a => langName(a.language))))].join(', '),
+    Subtitles: [...new Set(o.flatMap(x => (x.subtitles || []).map(a => langName(a.locale?.language))))].join(', '),
+    Link: o[0]?.link || '' }; });
+}
+addEventListener('claude:export', e => e.detail?.setRows?.('#grid', rowsForExport()));
+
+/* ---------- events ---------- */
+function persist() { LS.set('country', S.country); LS.set('services', S.services); LS.set('type', S.type); for (const id of ['audio', 'subs', 'genre', 'imdb', 'rt', 'yearMin', 'yearMax', 'order', 'inPlan']) LS.set(id, $(id).type === 'checkbox' ? $(id).checked : $(id).value); }
+function changed() { shown = PAGE; persist(); render(); }
+$('country').addEventListener('change', e => { S.country = e.target.value; drawServices(); changed(); });
+$('services').addEventListener('click', e => {
+  const b = e.target.closest('.svc'); if (!b) return;
+  const list = new Set(chosenServices()); list.has(b.dataset.id) ? list.delete(b.dataset.id) : list.add(b.dataset.id);
+  S.services[S.country] = [...list]; drawServices(); changed();
+});
+$('type').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.type = b.dataset.v; for (const x of $('type').children) x.setAttribute('aria-pressed', x === b); changed(); });
+const outs = () => { $('imdbOut').textContent = +$('imdb').value ? `${$('imdb').value}+` : 'Any'; $('rtOut').textContent = +$('rt').value ? `${$('rt').value}%+` : 'Any'; };
+for (const id of ['imdb', 'rt']) $(id).addEventListener('input', () => { outs(); changed(); });
+for (const id of ['audio', 'subs', 'genre', 'order', 'inPlan']) $(id).addEventListener('change', changed);
+let qt; for (const id of ['q', 'yearMin', 'yearMax']) $(id).addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(changed, 250); });
+$('loadMore').addEventListener('click', () => { if (visible.length > shown) { shown += PAGE; render(); } else fetchPages(15, 24); });
+$('loadAll').addEventListener('click', () => fetchPages(25)); // 25 pages (about 500 titles) per click, to protect the free monthly cap
+$('openKeys').addEventListener('click', openKeys);
+$('closeKeys').addEventListener('click', () => $('keysDlg').close());
+$('keysForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  LS.set('saKey', $('saKey').value.trim()); LS.set('omKey', $('omKey').value.trim()); mirrorKeys(); omStop = false; S.unogsOff = false;
+  $('keysDlg').close(); toast('Keys saved.'); drawSetup();
+  await loadCountries(); await loadGenres(); render();
+});
+$('clearCache').addEventListener('click', async () => {
+  await DB.clear('shows'); await DB.clear('ratings'); S.shows.clear(); S.ratings.clear(); S.queries = {}; LS.set('queries', {});
+  $('keysDlg').close(); toast('Saved catalog cleared.'); render();
+});
+$('exportBtn').addEventListener('click', async () => {
+  const rows = rowsForExport(); if (!rows.length) return toast('Nothing to copy yet.');
+  const cols = Object.keys(rows[0]);
+  const tsv = [cols.join('\t')].concat(rows.map(r => cols.map(c => String(r[c]).replace(/\s+/g, ' ')).join('\t'))).join('\n');
+  try { await navigator.clipboard.writeText(tsv); toast(`Copied ${rows.length} titles. Paste into a spreadsheet.`); } catch { toast('Copy was blocked by the browser.'); }
+});
+
+/* ---------- boot ---------- */
+(async () => {
+  $('inPlan').checked = LS.get('inPlan', true);
+  for (const id of ['imdb', 'rt', 'yearMin', 'yearMax', 'order']) { const v = LS.get(id, null); if (v != null && v !== '') $(id).value = v; }
+  for (const x of $('type').children) x.setAttribute('aria-pressed', x.dataset.v === S.type);
+  outs(); drawLangs(); showUsage(); drawSetup();
+  try {
+    const [shows, ratings] = await Promise.all([DB.all('shows'), DB.all('ratings')]);
+    for (const s of shows.values()) if (s.id.startsWith('nf') && s.imdbId) s.imdbId = ''; // drop wrong uNoGS ids saved by v2
+    S.shows = shows; S.ratings = ratings;
+  } catch { toast('This browser blocked local storage, so nothing will be saved between visits.'); }
+  await loadCountries(); await loadGenres();
+  await mirrorKeys(); await loadAlerts();
+  render();
+  if (isSecureContext && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'checked') afterCheck(e.data.count); });
+  const last = await DB.get('kv', 'lastCheck').catch(() => 0);
+  if (S.watches.length && Date.now() - (last || 0) > 6 * 3600e3) checkNow(true);
+})();
+
+/* ---------- alerts ---------- */
+async function mirrorKeys() { await DB.put('kv', 'keys', keys()).catch(() => {}); } // the background check reads keys from here
+async function loadAlerts() {
+  S.watches = (await DB.get('kv', 'watches').catch(() => null)) || [];
+  S.fresh = (await DB.get('kv', 'fresh').catch(() => null)) || [];
+  S.seenFresh = LS.get('seenFresh', 0);
+  drawWatches(); drawNotif(); routeHash();
+}
+function watchName(w) {
+  const c = S.countries?.[w.country];
+  const svc = w.services.map(id => c?.services.find(s => s.id === id)?.name || id).join(', ') || 'All services';
+  const bits = [svc, c?.name || w.country.toUpperCase()];
+  if (w.type) bits.push({ movie: 'Movies', series: 'Series', mini: 'Mini series' }[w.type]);
+  if (w.audio) bits.push(`${LANG_NAME[w.audio]} audio`);
+  if (w.subs) bits.push(`${LANG_NAME[w.subs]} subtitles`);
+  if (w.imdb) bits.push(`IMDb ${w.imdb}+`);
+  if (w.rt) bits.push(`RT ${w.rt}%+`);
+  if (w.yearMin > 1000 || w.yearMax > 1000) bits.push(`${w.yearMin > 1000 ? w.yearMin : ''}–${w.yearMax > 1000 ? w.yearMax : ''}`);
+  if (w.genre) bits.push($('genre').querySelector(`option[value="${CSS.escape(w.genre)}"]`)?.textContent || w.genre);
+  return bits.join(' · ');
+}
+function drawWatches() {
+  $('watchList').innerHTML = S.watches.map(w => `<div class="watch"><span>${esc(watchName(w))}</span><button class="btn btn-ghost" type="button" data-del="${esc(w.id)}" aria-label="Remove alert">Remove</button></div>`).join('');
+  $('checkNow').classList.toggle('hidden', !S.watches.length);
+}
+async function drawNotif() {
+  const b = $('notifBtn'); const st = $('alertStatus');
+  if (!('Notification' in window) || !isSecureContext) { b.classList.add('hidden'); st.textContent = isSecureContext ? 'This browser has no notifications. New titles still show under "New for you".' : 'Install the app from its web address to get notifications. New titles still show under "New for you".'; return; }
+  const on = Notification.permission === 'granted';
+  b.classList.toggle('hidden', on || !S.watches.length);
+  let bg = false;
+  try { const reg = await navigator.serviceWorker.ready; bg = !!(await reg.periodicSync?.getTags())?.includes('sf-check'); } catch {}
+  const last = await DB.get('kv', 'lastCheck').catch(() => 0);
+  st.textContent = !S.watches.length ? '' : (on ? (bg ? 'Notifications on. Checks in the background about twice a day, and whenever you open the app.' : 'Notifications on. Checks whenever you open the app. Install it to the home screen for background checks.') : 'Notifications are off.')
+    + (last ? ` Last check: ${new Date(last).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}.` : '');
+}
+async function enableBackground() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    if (!reg.periodicSync) return;
+    const p = await navigator.permissions.query({ name: 'periodic-background-sync' }).catch(() => ({ state: 'granted' }));
+    if (p.state === 'granted') await reg.periodicSync.register('sf-check', { minInterval: 12 * 3600e3 });
+  } catch {}
+}
+function drawNewBtn() {
+  const n = S.fresh.filter(x => x.t > S.seenFresh).length;
+  const b = $('newBtn');
+  b.classList.toggle('hidden', !S.fresh.length && !S.newOnly);
+  b.textContent = S.newOnly ? 'Back to all titles' : n ? `New for you · ${n}` : 'New for you';
+}
+function routeHash() { S.newOnly = location.hash === '#new'; if (S.newOnly) { S.seenFresh = Date.now(); LS.set('seenFresh', S.seenFresh); } }
+addEventListener('hashchange', () => { routeHash(); shown = PAGE; render(); });
+$('filtersBtn').addEventListener('click', () => { document.body.classList.add('filters-open'); $('filters').scrollTop = 0; });
+$('closeFilters').addEventListener('click', () => { document.body.classList.remove('filters-open'); scrollTo(0, 0); });
+$('newBtn').addEventListener('click', () => { location.hash = S.newOnly ? '' : 'new'; });
+$('watchList').addEventListener('click', async e => {
+  const id = e.target.closest('[data-del]')?.dataset.del; if (!id) return;
+  S.watches = S.watches.filter(w => w.id !== id); await DB.put('kv', 'watches', S.watches); drawWatches(); drawNotif(); toast('Alert removed.');
+});
+$('addWatch').addEventListener('click', async () => {
+  if (!keys().sa) return openKeys();
+  if (!S.country) return toast('Pick a country first.');
+  const f = F();
+  const w = { id: String(Date.now()), country: S.country, services: [...chosenServices()], catalogs: serverQuery().p.catalogs, type: S.type,
+    imdb: f.imdb, rt: f.rt, audio: f.audio, subs: f.subs, genre: f.genre, yearMin: f.yearMin, yearMax: f.yearMax, inPlan: f.inPlan, last: 0, seen: [] };
+  if ((f.audio || f.subs) && unogsPlan().use) await unogsCountryId(S.country).catch(() => {});
+  S.watches.push(w); await DB.put('kv', 'watches', S.watches); await mirrorKeys();
+  drawWatches(); toast('Alert saved. Checking for new titles…');
+  if ('Notification' in window && isSecureContext && Notification.permission === 'default') await askNotify();
+  checkNow();
+});
+async function askNotify() {
+  try { if (await Notification.requestPermission() === 'granted') await enableBackground(); } catch {}
+  drawNotif();
+}
+$('notifBtn').addEventListener('click', askNotify);
+$('checkNow').addEventListener('click', () => checkNow());
+let checking = false;
+async function checkNow(quiet) {
+  if (checking || !self.SFCheck) return;
+  checking = true; $('checkNow').disabled = true; if (!quiet) $('alertStatus').textContent = 'Checking…';
+  try {
+    const { found, errors } = await SFCheck.run();
+    if (found.length) { try { await SFCheck.notify(await navigator.serviceWorker?.ready, found); } catch {} }
+    await afterCheck(found.length, quiet, errors);
+  } finally { checking = false; $('checkNow').disabled = false; }
+}
+async function afterCheck(count, quiet, errors) {
+  const [shows, ratings] = await Promise.all([DB.all('shows'), DB.all('ratings')]).catch(() => [S.shows, S.ratings]);
+  S.shows = shows; S.ratings = ratings; S.watches = (await DB.get('kv', 'watches')) || S.watches; S.fresh = (await DB.get('kv', 'fresh')) || [];
+  render(); drawNotif();
+  if (!quiet || count) toast(count ? `${count} new title${count === 1 ? '' : 's'} for you.` : errors ? 'Couldn\'t reach the catalog. Try again later.' : 'Nothing new yet.');
+}
+}
+</script>
+</body>
+</html>

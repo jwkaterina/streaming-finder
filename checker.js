@@ -1,0 +1,171 @@
+/* Streaming finder: background check for new titles that match saved alerts.
+   Loaded by the page (<script src>) and by the service worker (importScripts),
+   so it uses only IndexedDB and fetch, never the DOM or localStorage. */
+(function (G) {
+  const DBN = 'streaming-finder';
+  let dbp;
+  const open = () => dbp ??= new Promise((res, rej) => {
+    const r = indexedDB.open(DBN, 1);
+    r.onupgradeneeded = () => { const d = r.result; for (const s of ['shows', 'ratings', 'kv']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const get = async (s, k) => { const d = await open(); return new Promise((res, rej) => { const q = d.transaction(s).objectStore(s).get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); };
+  const put = async (s, k, v) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction(s, 'readwrite'); t.objectStore(s).put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); };
+
+  const LANG = { eng: 'English', spa: 'Spanish', fra: 'French', deu: 'German', ita: 'Italian', por: 'Portuguese', ukr: 'Ukrainian', rus: 'Russian', pol: 'Polish', nld: 'Dutch', swe: 'Swedish', nor: 'Norwegian', dan: 'Danish', fin: 'Finnish', ces: 'Czech', slk: 'Slovak', hun: 'Hungarian', ron: 'Romanian', bul: 'Bulgarian', hrv: 'Croatian', srp: 'Serbian', slv: 'Slovenian', ell: 'Greek', tur: 'Turkish', heb: 'Hebrew', ara: 'Arabic', hin: 'Hindi', tam: 'Tamil', tel: 'Telugu', jpn: 'Japanese', kor: 'Korean', zho: 'Chinese', yue: 'Cantonese', tha: 'Thai', vie: 'Vietnamese', ind: 'Indonesian', msa: 'Malay', fil: 'Filipino', cat: 'Catalan', eus: 'Basque', est: 'Estonian', lav: 'Latvian', lit: 'Lithuanian', isl: 'Icelandic' };
+  const ALIAS = { fre: 'fra', fr: 'fra', ger: 'deu', de: 'deu', dut: 'nld', nob: 'nor', nno: 'nor', cze: 'ces', slo: 'slk', rum: 'ron', gre: 'ell', chi: 'zho', cmn: 'zho', may: 'msa', tgl: 'fil', baq: 'eus', ice: 'isl', en: 'eng', es: 'spa', it: 'ita', pt: 'por', uk: 'ukr', ru: 'rus', pl: 'pol', nl: 'nld' };
+  const canon = c => { c = String(c || '').toLowerCase(); return ALIAS[c] || c; };
+  const PLAN = ['subscription', 'free', 'addon'];
+
+  async function usage(which) {
+    const u = (await get('kv', 'usage')) || {}; const d = new Date(); const day = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    if (u.day !== day) { u.day = day; u.sa = 0; u.om = 0; u.un = 0; }
+    u[which] = (u[which] || 0) + 1; await put('kv', 'usage', u);
+  }
+  async function sa(path, params, key) {
+    const direct = key.startsWith('motn-key-');
+    const base = direct ? 'https://api.movieofthenight.com/v4' : 'https://streaming-availability.p.rapidapi.com';
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null));
+    await usage('sa');
+    const r = await fetch(`${base}${path}?${qs}`, { headers: direct ? { 'X-API-Key': key } : { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': 'streaming-availability.p.rapidapi.com' } });
+    if (!r.ok) throw new Error('sa ' + r.status);
+    return r.json();
+  }
+  async function unogs(path, params, key) {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null));
+    await usage('un');
+    const r = await fetch(`https://unogsng.p.rapidapi.com${path}?${qs}`, { headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': 'unogsng.p.rapidapi.com' } });
+    if (!r.ok) throw new Error('unogs ' + r.status);
+    return r.json();
+  }
+  async function omdb(show, key) {
+    const q = show.imdbId ? `i=${encodeURIComponent(show.imdbId)}`
+      : `t=${encodeURIComponent(show.title)}${show.releaseYear ? `&y=${show.releaseYear}` : ''}&type=${show.showType === 'series' ? 'series' : 'movie'}`;
+    await usage('om');
+    const j = await (await fetch(`https://www.omdbapi.com/?apikey=${encodeURIComponent(key)}&${q}`)).json();
+    if (j.Response === 'False') { if (/limit|invalid/i.test(j.Error || '')) throw new Error('omdb'); return { imdb: null, rt: null, country: '', genre: '', seasons: null, years: '', v: 2, t: Date.now() }; }
+    const rt = (j.Ratings || []).find(x => x.Source === 'Rotten Tomatoes')?.Value;
+    const na = v => v && v !== 'N/A' ? v : '';
+    return { imdb: parseFloat(j.imdbRating) || null, rt: rt ? parseInt(rt) : null, votes: j.imdbVotes, country: na(j.Country), genre: na(j.Genre),
+      seasons: parseInt(j.totalSeasons) || null, years: na(j.Year).replace(/[-–]/, '–'), imdbId: j.imdbID, v: 2, t: Date.now() };
+  }
+  const decode = s => String(s ?? '').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  const rk = s => s.imdbId || s.id;
+
+  // Does a show pass the alert's filters? ratings: OMDb record or undefined. Returns true / false / 'rate' (needs a rating first).
+  function test(show, w, r) {
+    const yr = show.releaseYear || show.firstAirYear || 0;
+    if (w.type === 'movie' && show.showType !== 'movie') return false;
+    if ((w.type === 'series' || w.type === 'mini') && show.showType !== 'series') return false;
+    if (w.yearMin > 1000 && yr < w.yearMin) return false;
+    if (w.yearMax > 1000 && yr > w.yearMax) return false;
+    if (w.genre && (show.genres || []).length && !show.genres.some(g => g.id === w.genre)) return false;
+    const opts = (show.streamingOptions?.[w.country] || []).filter(o => (!w.services.length || w.services.includes(o.service.id)) && (!w.inPlan || PLAN.includes(o.type)));
+    if (!opts.length) return false;
+    const nf = show._nf?.[w.country];
+    const langs = (field, sub) => opts.flatMap(o => (o[field] || []).map(x => canon(sub ? x.locale?.language : x.language)).concat(o.service.id === 'netflix' && nf ? nf[sub ? 'subs' : 'audios'] : []));
+    if (w.audio && !langs('audios').includes(w.audio)) return false;
+    if (w.subs && !langs('subtitles', true).includes(w.subs)) return false;
+    const needsRating = w.imdb || w.rt || w.type === 'mini' || w.type === 'series';
+    if (!r) return needsRating ? 'rate' : true;
+    if (w.imdb && (r.imdb == null || r.imdb < w.imdb)) return false;
+    if (w.rt && (r.rt == null || r.rt < w.rt)) return false;
+    if (show.showType === 'series' && (w.type === 'mini' || w.type === 'series')) {
+      const mini = r.years ? /^\d{4}$/.test(r.years) : (show.seasonCount || r.seasons) === 1;
+      if ((w.type === 'mini') !== mini) return false;
+    }
+    return true;
+  }
+
+  async function checkWatch(w, k) {
+    const now = Math.floor(Date.now() / 1000);
+    const first = !w.last;
+    const from = w.last || now - 2 * 86400;
+    const cands = new Map();
+    const langFilter = !!(w.audio || w.subs);
+    const netflix = !w.services.length || w.services.includes('netflix');
+    const netflixOnly = w.services.length === 1 && w.services[0] === 'netflix';
+    // 1. New titles on the chosen services (Streaming Availability). Netflix language data is missing there, so a
+    //    Netflix-only alert with a language filter relies on uNoGS alone.
+    if (!(netflixOnly && langFilter)) {
+      let cursor = '';
+      for (let page = 0; page < 3; page++) {
+        const res = await sa('/changes', { country: w.country, change_type: 'new', item_type: 'show', catalogs: w.catalogs, show_type: w.type === 'mini' ? 'series' : w.type, from, include_unknown_dates: false, output_language: 'en', cursor }, k.sa);
+        for (const s of Object.values(res.shows || {})) cands.set(s.id, s);
+        if (!res.hasMore) break; cursor = res.nextCursor;
+      }
+    }
+    // 2. Netflix titles in the chosen language: anything uNoGS lists that this alert hasn't seen before.
+    if (netflix && langFilter) {
+      const cid = (await get('kv', 'unogsCountries'))?.map?.[w.country];
+      if (cid) {
+        const j = await unogs('/search', { countrylist: cid, audio: w.audio ? LANG[w.audio] : '', subtitle: w.subs ? LANG[w.subs] : '', audiosubtitle_andor: 'and', type: w.type === 'mini' ? 'series' : w.type, orderby: 'dateDesc', limit: 100 }, k.sa);
+        const seen = new Set(w.seen || []);
+        for (const x of j.results || []) {
+          if (seen.has(x.nfid)) continue;
+          seen.add(x.nfid);
+          if (first) continue; // the first run only learns what is already there
+          const yr = +x.year || 0; const img = [x.poster, x.img].find(v => /^https:\/\//.test(v || ''));
+          const id = 'nf' + x.nfid;
+          const s = (await get('shows', id)) || { id, imdbId: '', title: decode(x.title), originalTitle: decode(x.title), overview: decode(x.synopsis), showType: x.vtype === 'series' ? 'series' : 'movie', releaseYear: yr, firstAirYear: yr, genres: [], rating: 0, imageSet: img ? { verticalPoster: { w240: img } } : {}, streamingOptions: {} };
+          s.streamingOptions[w.country] ||= [];
+          if (!s.streamingOptions[w.country].some(o => o.service.id === 'netflix')) s.streamingOptions[w.country].push({ service: { id: 'netflix', name: 'Netflix' }, type: 'subscription', link: `https://www.netflix.com/title/${encodeURIComponent(x.nfid)}`, audios: [], subtitles: [] });
+          s._nf ||= {}; const nf = s._nf[w.country] ||= { audios: [], subs: [] };
+          if (w.audio && !nf.audios.includes(w.audio)) nf.audios.push(w.audio);
+          if (w.subs && !nf.subs.includes(w.subs)) nf.subs.push(w.subs);
+          cands.set(id, s);
+        }
+        w.seen = [...seen].slice(-3000);
+      }
+    }
+    // 3. Filter, fetching ratings only for titles that pass everything else.
+    const hits = [];
+    let rated = 0;
+    for (const s of cands.values()) {
+      let r = await get('ratings', rk(s));
+      let ok = test(s, w, r);
+      if (ok === 'rate' && k.om && rated < 40) {
+        try { r = await omdb(s, k.om); rated++; await put('ratings', rk(s), r); ok = test(s, w, r); } catch { ok = false; }
+      }
+      if (ok === true) hits.push(s);
+    }
+    for (const s of hits) {
+      const old = await get('shows', s.id);
+      if (old?.streamingOptions) s.streamingOptions = { ...old.streamingOptions, ...s.streamingOptions };
+      if (old?._nf && !s._nf) s._nf = old._nf;
+      await put('shows', s.id, s);
+    }
+    w.last = now;
+    return hits;
+  }
+
+  async function run() {
+    const k = (await get('kv', 'keys')) || {};
+    const watches = (await get('kv', 'watches')) || [];
+    if (!k.sa || !watches.length) return { found: [], errors: 0 };
+    const fresh = (await get('kv', 'fresh')) || [];
+    const known = new Set(fresh.map(f => f.id));
+    const found = []; let errors = 0;
+    for (const w of watches) {
+      try {
+        for (const s of await checkWatch(w, k)) if (!known.has(s.id)) { known.add(s.id); found.push(s); fresh.unshift({ id: s.id, watch: w.id, t: Date.now() }); }
+      } catch (e) { errors++; }
+    }
+    await put('kv', 'watches', watches);
+    await put('kv', 'fresh', fresh.slice(0, 300));
+    await put('kv', 'lastCheck', Date.now());
+    return { found, errors };
+  }
+
+  async function notify(reg, found) {
+    if (!found.length || !reg?.showNotification) return;
+    if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') return;
+    const names = found.slice(0, 3).map(s => s.title).join(', ');
+    await reg.showNotification(found.length === 1 ? `New: ${found[0].title}` : `${found.length} new titles for you`, {
+      body: found.length === 1 ? 'It matches one of your alerts.' : names + (found.length > 3 ? ` and ${found.length - 3} more` : ''),
+      icon: 'icon-192.png', badge: 'badge-96.png', tag: 'sf-new', data: { url: './#new' }
+    });
+  }
+
+  G.SFCheck = { run, notify, test };
+})(self);
