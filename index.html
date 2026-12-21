@@ -567,7 +567,7 @@ function card(show) {
       ${genresOf(show, r) ? `<div>${esc(genresOf(show, r))}</div>` : ''}</div>
       <div class="scores">${scores.join('')}</div>
       <div class="where">${where.join('')}</div>
-      <div class="marks">${show.showType === 'series' ? `<button type="button" class="mark" data-follow="${esc(show.id)}" aria-pressed="${!!followId(show)}">${followId(show) ? '🔔 Following seasons' : '🔔 New seasons'}</button>` : ''}${['wish', 'seen'].map(m => `<button type="button" class="mark" data-mark="${m}" data-id="${esc(rk(show))}" aria-pressed="${S.marks[rk(show)] === m}">${m === 'wish' ? (S.marks[rk(show)] === 'wish' ? '♥ On wishlist' : '♡ Wishlist') : (S.marks[rk(show)] === 'seen' ? '✓ Seen' : 'Mark as seen')}</button>`).join('')}</div>
+      <div class="marks">${kindOf(show) === 'series' || followId(show) ? `<button type="button" class="mark" data-follow="${esc(show.id)}" aria-pressed="${!!followId(show)}">${followId(show) ? '🔔 Following seasons' : '🔔 New seasons'}</button>` : ''}${['wish', 'seen'].map(m => `<button type="button" class="mark" data-mark="${m}" data-id="${esc(rk(show))}" aria-pressed="${S.marks[rk(show)] === m}">${m === 'wish' ? (S.marks[rk(show)] === 'wish' ? '♥ On wishlist' : '♡ Wishlist') : (S.marks[rk(show)] === 'seen' ? '✓ Seen' : 'Mark as seen')}</button>`).join('')}</div>
       ${show.overview ? `<details class="more"><summary>About</summary><p>${esc(show.overview)}</p></details>` : ''}
     </div>
   </article>`;
@@ -888,7 +888,7 @@ $('grid').addEventListener('click', async e => {
   if (S.marks[id] === m) delete S.marks[id]; else S.marks[id] = m;
   await DB.put('kv', 'marks', S.marks).catch(() => {});
   const sh = [...S.shows.values()].find(s => rk(s) === id);
-  if (m === 'seen' && S.marks[id] === 'seen' && sh?.showType === 'series' && !followId(sh) && await toggleFollow(sh, true)) return;
+  if (m === 'seen' && S.marks[id] === 'seen' && sh && kindOf(sh) === 'series' && !followId(sh) && await toggleFollow(sh, true)) return;
   toast(S.marks[id] === 'wish' ? 'Added to your wishlist.' : S.marks[id] === 'seen' ? 'Marked as seen.' : 'Mark removed.');
   softRender();
 });
