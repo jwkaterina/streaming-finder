@@ -63,9 +63,10 @@
     const opts = (show.streamingOptions?.[w.country] || []).filter(o => (!w.services.length || w.services.includes(o.service.id)) && (!w.inPlan || PLAN.includes(o.type)));
     if (!opts.length) return false;
     const nf = show._nf?.[w.country];
+    const unknownLangs = !!show._unk?.[w.country] && opts.some(o => o.service.id === 'netflix');
     const langs = (field, sub) => opts.flatMap(o => (o[field] || []).map(x => canon(sub ? x.locale?.language : x.language)).concat(o.service.id === 'netflix' && nf ? nf[sub ? 'subs' : 'audios'] : []));
-    if (w.audio && !langs('audios').includes(w.audio)) return false;
-    if (w.subs && !langs('subtitles', true).includes(w.subs)) return false;
+    if (w.audio && !unknownLangs && !langs('audios').includes(w.audio)) return false;
+    if (w.subs && !unknownLangs && !langs('subtitles', true).includes(w.subs)) return false;
     const needsRating = w.imdb || w.type === 'mini' || w.type === 'series';
     if (!r) return needsRating ? 'rate' : true;
     if (w.imdb && (r.imdb == null || r.imdb < w.imdb)) return false;
@@ -120,6 +121,23 @@
           if (w.subs && !nf.subs.includes(w.subs)) nf.subs.push(w.subs);
           cands.set(id, s);
         }
+        // Titles Netflix added since the last check whose languages uNoGS hasn't recorded yet
+        if (!first) {
+          const d = new Date((w.last - 86400) * 1000); const since = d.toISOString().slice(0, 10);
+          const j2 = await unogs('/search', { countrylist: cid, type: w.type === 'mini' ? 'series' : w.type, newdate: since, orderby: 'dateDesc', limit: 100 }, k.sa);
+          for (const x of j2.results || []) {
+            const id = 'nf' + x.nfid;
+            if (seen.has('u' + x.nfid) || cands.has(id)) continue;
+            seen.add('u' + x.nfid);
+            const yr = +x.year || 0; const img = [x.poster, x.img].find(v => /^https:\/\//.test(v || ''));
+            const s = (await get('shows', id)) || { id, imdbId: '', title: decode(x.title), originalTitle: decode(x.title), overview: decode(x.synopsis), showType: x.vtype === 'series' ? 'series' : 'movie', releaseYear: yr, firstAirYear: yr, genres: [], rating: 0, imageSet: img ? { verticalPoster: { w240: img } } : {}, streamingOptions: {} };
+            if (s._nf?.[w.country]) continue; // languages known and it wasn't in the language search
+            s.streamingOptions[w.country] ||= [];
+            if (!s.streamingOptions[w.country].some(o => o.service.id === 'netflix')) s.streamingOptions[w.country].push({ service: { id: 'netflix', name: 'Netflix' }, type: 'subscription', link: `https://www.netflix.com/title/${encodeURIComponent(x.nfid)}`, audios: [], subtitles: [] });
+            s._unk ||= {}; s._unk[w.country] = true;
+            cands.set(id, s);
+          }
+        }
         w.seen = [...seen].slice(-3000);
       }
     }
@@ -140,6 +158,7 @@
       const old = await get('shows', s.id);
       if (old?.streamingOptions) s.streamingOptions = { ...old.streamingOptions, ...s.streamingOptions };
       if (old?._nf && !s._nf) s._nf = old._nf;
+      if (old?._unk && !s._unk) s._unk = old._unk;
       await put('shows', s.id, s);
     }
     w.last = now;

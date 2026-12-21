@@ -414,7 +414,7 @@ function unogsPlan() {
 function queryDone() {
   const u = unogsPlan();
   const saDone = u.onlyNetflix || S.queries[serverQuery().key]?.done;
-  const uDone = !u.use || S.queries[u.key]?.done;
+  const uDone = !u.use || (S.queries[u.key]?.done && S.queries[u.key + '|unk']?.done);
   return !!(saDone && uDone);
 }
 async function unogsCountryId(code) {
@@ -436,12 +436,19 @@ async function unogs(path, params) {
   if (!r.ok) throw new Error(`Netflix language search failed (${r.status}).`);
   return r.json();
 }
-async function unogsPage(u) {
-  const q = S.queries[u.key] || {};
+// uNoGS stopped recording languages for titles added after a certain date (around June 2026): their audio
+// shows as "Unknown". So besides the language search, list Netflix titles added after the newest title that
+// has language data, and show them marked "languages not listed yet" (unk mode).
+async function unogsPage(u, unk) {
+  const key = unk ? u.key + '|unk' : u.key;
+  const q = S.queries[key] || {};
   const cid = await unogsCountryId(u.p.country);
-  if (!cid) { S.queries[u.key] = { done: true }; return 0; }
+  if (!cid) { S.queries[key] = { done: true }; return 0; }
   const off = q.offset || 0;
-  const j = await unogs('/search', { countrylist: cid, audio: u.p.audio, subtitle: u.p.subtitle, audiosubtitle_andor: 'and', type: u.p.type, query: u.p.query, limit: 100, offset: off });
+  const cutoff = S.queries[u.key]?.cutoff || '2026-06-10'; // fallback: last date with language data seen in Dec 2026
+  const j = await unogs('/search', unk
+    ? { countrylist: cid, type: u.p.type, query: u.p.query, newdate: cutoff, orderby: 'dateDesc', limit: 100, offset: off }
+    : { countrylist: cid, audio: u.p.audio, subtitle: u.p.subtitle, audiosubtitle_andor: 'and', type: u.p.type, query: u.p.query, orderby: 'dateDesc', limit: 100, offset: off });
   const res = j.results || [];
   // match to an already-loaded title by name and year, not by uNoGS's IMDb id (often wrong)
   const norm = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -461,14 +468,19 @@ async function unogsPage(u) {
     const opts = s.streamingOptions[c] ||= [];
     if (!opts.some(o => o.service.id === 'netflix'))
       opts.push({ service: { id: 'netflix', name: 'Netflix' }, type: 'subscription', link: `https://www.netflix.com/title/${encodeURIComponent(x.nfid)}`, audios: [], subtitles: [] });
-    s._nf ||= {}; const nf = s._nf[c] ||= { audios: [], subs: [] };
-    for (const a of aud) if (!nf.audios.includes(a)) nf.audios.push(a);
-    for (const a of sub) if (!nf.subs.includes(a)) nf.subs.push(a);
+    if (unk) { if (x.titledate > (cutoff || '')) { s._unk ||= {}; s._unk[c] = true; } }
+    else {
+      s._nf ||= {}; const nf = s._nf[c] ||= { audios: [], subs: [] };
+      for (const a of aud) if (!nf.audios.includes(a)) nf.audios.push(a);
+      for (const a of sub) if (!nf.subs.includes(a)) nf.subs.push(a);
+      if (s._unk) delete s._unk[c];
+    }
     S.shows.set(s.id, s); pairs.push([s.id, s]);
   }
   await DB.putMany('shows', pairs);
   const total = +j.total || 0;
-  S.queries[u.key] = { offset: off + res.length, done: !res.length || off + res.length >= total, t: Date.now() };
+  S.queries[key] = { offset: off + res.length, done: !res.length || off + res.length >= total, t: Date.now(),
+    cutoff: unk ? undefined : (q.cutoff || (off === 0 && res[0]?.titledate) || '2026-06-10') };
   LS.set('queries', S.queries);
   return res.length;
 }
@@ -506,6 +518,7 @@ const kindOf = s => {
   return seasonsOf(s) === 1 ? 'mini' : 'series';
 };
 function typeMatch(s) { return S.type === 'mini' ? kindOf(s) === 'mini' : S.type === 'series' ? kindOf(s) === 'series' : s.showType === S.type; }
+const isUnk = s => !!s._unk?.[S.country];
 function matches(show, lenient) {
   const f = F();
   if (S.type && !typeMatch(show)) return false;
@@ -516,8 +529,9 @@ function matches(show, lenient) {
   const yr = show.releaseYear || show.firstAirYear || 0;
   if (f.yearMin > 1000 && yr < f.yearMin) return false;
   if (f.yearMax > 1000 && yr > f.yearMax) return false;
-  if (f.audio && !opts.some(o => (o.audios || []).some(a => canon(a.language) === f.audio))) return false;
-  if (f.subs && !opts.some(o => (o.subtitles || []).some(s => canon(s.locale?.language) === f.subs))) return false;
+  const unknownLangs = isUnk(show) && opts.some(o => o.service.id === 'netflix');
+  if (f.audio && !unknownLangs && !opts.some(o => (o.audios || []).some(a => canon(a.language) === f.audio))) return false;
+  if (f.subs && !unknownLangs && !opts.some(o => (o.subtitles || []).some(s => canon(s.locale?.language) === f.subs))) return false;
   const r = S.ratings.get(rk(show));
   // lenient: a title whose OMDb ratings haven't loaded yet still counts (used while deciding how much to load)
   if (f.imdb) { const v = r?.imdb ?? (keys().om ? null : show.rating / 10); if (v == null ? !(lenient && keys().om && !r) : v < f.imdb) return false; }
@@ -556,6 +570,7 @@ function card(show) {
   const poster = show.imageSet?.verticalPoster?.w240;
   const scores = [];
   const ns = S.newOnly && S.fresh.find(x => x.id === show.id && x.season);
+  if (isUnk(show) && (F().audio || F().subs)) scores.push(`<span class="chip chip-peach" title="Netflix hasn't published this title's languages to our data source yet">Languages not listed yet</span>`);
   if (ns) scores.push(`<span class="chip chip-pink">Season ${esc(ns.season)} is new</span>`);
   if (r?.imdb != null) scores.push(`<span class="chip chip-butter">IMDb ${r.imdb.toFixed(1)}</span>`);
   else if (show.rating) scores.push(`<span class="chip chip-butter" title="Streaming Availability's own score; IMDb loads once ratings are fetched">Score ${(show.rating / 10).toFixed(1)}</span>`);
@@ -627,9 +642,12 @@ async function fetchPages(max, target = 0) {
   try {
     while (n < max) {
       const u = unogsPlan();
-      if (u.use && !S.queries[u.key]?.done) {
+      const langQ = S.queries[u.key], unkQ = S.queries[u.key + '|unk'];
+      const nextU = !u.use ? null : !langQ ? 'lang' : !unkQ?.done ? 'unk' : !langQ.done ? 'lang' : null;
+      if (nextU) {
         $('status').textContent = `Searching Netflix by language… ${cands() - start} new matches`;
-        try { checked += await unogsPage(u); n++; render(); if (target && cands() - start >= target) break; continue; }
+        // the newest titles (languages not listed yet) always load right after the first language page
+        try { checked += await unogsPage(u, nextU === 'unk'); n++; render(); if (target && cands() - start >= target && S.queries[u.key + '|unk']) break; continue; }
         catch (e) {
           if (e.message === 'unogs-off') toast('Netflix language search is off: subscribe to uNoGS on RapidAPI to turn it on.');
           else if (e.message === 'unogs-limit') toast('Netflix language search hit its daily limit. Back tomorrow.');
@@ -649,6 +667,7 @@ async function fetchPages(max, target = 0) {
         s._rank = Math.min(old?._rank ?? 1e9, p.order_by.startsWith('popularity') ? base + i : 1e9);
         if (old?.streamingOptions) s.streamingOptions = { ...old.streamingOptions, ...s.streamingOptions };
         if (old?._nf) s._nf = old._nf;
+        if (old?._unk) s._unk = old._unk;
         S.shows.set(s.id, s); pairs.push([s.id, s]);
       });
       await DB.putMany('shows', pairs);
