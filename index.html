@@ -163,10 +163,6 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
           <label class="label" for="imdb">Minimum IMDb rating</label>
           <div class="range"><input type="range" id="imdb" min="0" max="9" step="0.5" value="0"><output id="imdbOut">Any</output></div>
         </div>
-        <div class="field" style="margin-top:var(--space-3)">
-          <label class="label" for="rt">Minimum Rotten Tomatoes</label>
-          <div class="range"><input type="range" id="rt" min="0" max="95" step="5" value="0"><output id="rtOut">Any</output></div>
-        </div>
         <div class="row2" style="margin-top:var(--space-4)">
           <div class="field">
             <label class="label" for="audio">Audio</label>
@@ -199,7 +195,6 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
           <label class="label" for="order">Sort by</label>
           <select class="select" id="order">
             <option value="imdb">IMDb rating</option>
-            <option value="rt">Rotten Tomatoes</option>
             <option value="popularity_1year">Popular this year</option>
             <option value="release_date">Newest</option>
             <option value="original_title">Title A to Z</option>
@@ -255,7 +250,7 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
         <input class="input" id="saKey" autocomplete="off" spellcheck="false" placeholder="Paste key">
       </div>
       <div class="field">
-        <label class="label" for="omKey">OMDb key (adds IMDb and Rotten Tomatoes)</label>
+        <label class="label" for="omKey">OMDb key (adds IMDb ratings, country and genre)</label>
         <input class="input" id="omKey" autocomplete="off" spellcheck="false" placeholder="Paste key">
       </div>
     </div>
@@ -391,7 +386,7 @@ const S = {
 
 /* ---------- filters ---------- */
 const F = () => ({
-  imdb: +$('imdb').value, rt: +$('rt').value, audio: $('audio').value, subs: $('subs').value,
+  imdb: +$('imdb').value, rt: 0 /* Rotten Tomatoes removed: OMDb has it for movies only */, audio: $('audio').value, subs: $('subs').value,
   genre: $('genre').value, yearMin: +$('yearMin').value || 0, yearMax: +$('yearMax').value || 0, q: $('q').value.trim().toLowerCase(),
   order: $('order').value, inPlan: $('inPlan').checked
 });
@@ -564,9 +559,7 @@ function card(show) {
   if (ns) scores.push(`<span class="chip chip-pink">Season ${esc(ns.season)} is new</span>`);
   if (r?.imdb != null) scores.push(`<span class="chip chip-butter">IMDb ${r.imdb.toFixed(1)}</span>`);
   else if (show.rating) scores.push(`<span class="chip chip-butter" title="Streaming Availability's own score; IMDb loads once ratings are fetched">Score ${(show.rating / 10).toFixed(1)}</span>`);
-  if (r?.rt != null) scores.push(`<span class="chip chip-pink">🍅 ${r.rt}%</span>`);
-  else if (r && keys().om) scores.push(`<span class="chip">No Rotten Tomatoes</span>`);
-  else if (keys().om) scores.push(`<span class="chip">Checking ratings…</span>`);
+  if (!r && keys().om) scores.push(`<span class="chip">Checking ratings…</span>`);
   const iid = show.imdbId || r?.imdbId;
   const imdbLink = /^tt\d+$/.test(iid || '') ? `https://www.imdb.com/title/${iid}/` : '';
   const isNew = !drawn.has(show.id); drawn.add(show.id);
@@ -617,7 +610,7 @@ function render() {
 }
 
 /* ---------- loading catalog pages ---------- */
-// Audio, subtitle and Rotten Tomatoes filters can't be sent to the catalog, so keep
+// Audio and subtitle filters can't be sent to the catalog, so keep
 // loading pages until enough titles pass them (target) or the page budget (max) runs out.
 async function fetchPages(max, target = 0) {
   if (S.busy) return;
@@ -747,7 +740,7 @@ function drawSetup() {
     <li>On the Pricing tab, subscribe to the free <b>Basic</b> plan. No card needed. It has a monthly request cap, which the pricing page shows; each page of 20 titles is one request.</li>
     <li>Go to the Playground or Endpoints tab and copy the value of <b>X-RapidAPI-Key</b>.</li>
   </ol>
-  <h3>2. OMDb (IMDb and Rotten Tomatoes)</h3>
+  <h3>2. OMDb (IMDb ratings, country, genre)</h3>
   <ol>
     <li>Open <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">omdbapi.com/apikey.aspx</a>, pick <b>FREE (1,000 daily limit)</b> and enter your email.</li>
     <li>Click the activation link in the email. The key is in that email too.</li>
@@ -765,7 +758,7 @@ function openKeys() { const k = keys(); $('saKey').value = k.sa; $('omKey').valu
 function rowsForExport() {
   return visible.map(s => { const r = S.ratings.get(rk(s)); const o = optionsFor(s); return {
     Title: s.title, Type: s.showType, Year: String(s.releaseYear || s.firstAirYear || ''),
-    Country: r?.country || '', IMDb: r?.imdb != null ? String(r.imdb) : '', 'Rotten Tomatoes': r?.rt != null ? r.rt + '%' : '',
+    Country: r?.country || '', IMDb: r?.imdb != null ? String(r.imdb) : '', 
     Services: [...new Set(o.map(x => x.service.name))].join(', '),
     Audio: [...new Set(o.flatMap(x => (x.audios || []).map(a => langName(a.language))))].join(', '),
     Subtitles: [...new Set(o.flatMap(x => (x.subtitles || []).map(a => langName(a.locale?.language))))].join(', '),
@@ -774,7 +767,7 @@ function rowsForExport() {
 addEventListener('claude:export', e => e.detail?.setRows?.('#grid', rowsForExport()));
 
 /* ---------- events ---------- */
-function persist() { LS.set('country', S.country); LS.set('services', S.services); LS.set('type', S.type); for (const id of ['audio', 'subs', 'genre', 'imdb', 'rt', 'yearMin', 'yearMax', 'order', 'inPlan']) LS.set(id, $(id).type === 'checkbox' ? $(id).checked : $(id).value); }
+function persist() { LS.set('country', S.country); LS.set('services', S.services); LS.set('type', S.type); for (const id of ['audio', 'subs', 'genre', 'imdb', 'yearMin', 'yearMax', 'order', 'inPlan']) LS.set(id, $(id).type === 'checkbox' ? $(id).checked : $(id).value); }
 function changed() { shown = PAGE; persist(); render(); }
 $('country').addEventListener('change', e => { S.country = e.target.value; drawServices(); changed(); });
 $('services').addEventListener('click', e => {
@@ -783,8 +776,8 @@ $('services').addEventListener('click', e => {
   S.services[S.country] = [...list]; drawServices(); changed();
 });
 $('type').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.type = b.dataset.v; for (const x of $('type').children) x.setAttribute('aria-pressed', x === b); changed(); });
-const outs = () => { $('imdbOut').textContent = +$('imdb').value ? `${$('imdb').value}+` : 'Any'; $('rtOut').textContent = +$('rt').value ? `${$('rt').value}%+` : 'Any'; };
-for (const id of ['imdb', 'rt']) $(id).addEventListener('input', () => { outs(); changed(); });
+const outs = () => { $('imdbOut').textContent = +$('imdb').value ? `${$('imdb').value}+` : 'Any'; };
+for (const id of ['imdb']) $(id).addEventListener('input', () => { outs(); changed(); });
 for (const id of ['audio', 'subs', 'genre', 'order', 'inPlan']) $(id).addEventListener('change', changed);
 let qt; for (const id of ['q', 'yearMin', 'yearMax']) $(id).addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(changed, 250); });
 $('loadMore').addEventListener('click', () => { if (visible.length > shown) { shown += PAGE; render(); } else fetchPages(15, 24); });
@@ -811,7 +804,8 @@ $('exportBtn').addEventListener('click', async () => {
 /* ---------- boot ---------- */
 (async () => {
   $('inPlan').checked = LS.get('inPlan', true);
-  for (const id of ['imdb', 'rt', 'yearMin', 'yearMax', 'order']) { const v = LS.get(id, null); if (v != null && v !== '') $(id).value = v; }
+  if (LS.get('order', '') === 'rt') LS.set('order', 'imdb');
+  for (const id of ['imdb', 'yearMin', 'yearMax', 'order']) { const v = LS.get(id, null); if (v != null && v !== '') $(id).value = v; }
   for (const x of $('type').children) x.setAttribute('aria-pressed', x.dataset.v === S.type);
   outs(); drawLangs(); showUsage(); drawSetup();
   try {
@@ -847,7 +841,6 @@ function watchName(w) {
   if (w.audio) bits.push(`${LANG_NAME[w.audio]} audio`);
   if (w.subs) bits.push(`${LANG_NAME[w.subs]} subtitles`);
   if (w.imdb) bits.push(`IMDb ${w.imdb}+`);
-  if (w.rt) bits.push(`RT ${w.rt}%+`);
   if (w.yearMin > 1000 || w.yearMax > 1000) bits.push(`${w.yearMin > 1000 ? w.yearMin : ''}–${w.yearMax > 1000 ? w.yearMax : ''}`);
   if (w.genre) bits.push($('genre').querySelector(`option[value="${CSS.escape(w.genre)}"]`)?.textContent || w.genre);
   return bits.join(' · ');
@@ -952,7 +945,7 @@ $('addWatch').addEventListener('click', async () => {
   if (!S.country) return toast('Pick a country first.');
   const f = F();
   const w = { id: String(Date.now()), country: S.country, services: [...chosenServices()], catalogs: serverQuery().p.catalogs, type: S.type,
-    imdb: f.imdb, rt: f.rt, audio: f.audio, subs: f.subs, genre: f.genre, yearMin: f.yearMin, yearMax: f.yearMax, inPlan: f.inPlan, last: 0, seen: [] };
+    imdb: f.imdb, rt: 0, audio: f.audio, subs: f.subs, genre: f.genre, yearMin: f.yearMin, yearMax: f.yearMax, inPlan: f.inPlan, last: 0, seen: [] };
   if ((f.audio || f.subs) && unogsPlan().use) await unogsCountryId(S.country).catch(() => {});
   S.watches.push(w); await DB.put('kv', 'watches', S.watches); await mirrorKeys();
   drawWatches(); toast('Alert saved. Checking for new titles…');

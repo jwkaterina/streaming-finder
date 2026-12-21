@@ -66,10 +66,10 @@
     const langs = (field, sub) => opts.flatMap(o => (o[field] || []).map(x => canon(sub ? x.locale?.language : x.language)).concat(o.service.id === 'netflix' && nf ? nf[sub ? 'subs' : 'audios'] : []));
     if (w.audio && !langs('audios').includes(w.audio)) return false;
     if (w.subs && !langs('subtitles', true).includes(w.subs)) return false;
-    const needsRating = w.imdb || w.rt || w.type === 'mini' || w.type === 'series';
+    const needsRating = w.imdb || w.type === 'mini' || w.type === 'series';
     if (!r) return needsRating ? 'rate' : true;
     if (w.imdb && (r.imdb == null || r.imdb < w.imdb)) return false;
-    if (w.rt && (r.rt == null || r.rt < w.rt)) return false;
+
     if (show.showType === 'series' && (w.type === 'mini' || w.type === 'series')) {
       const mini = r.years ? /^\d{4}$/.test(r.years) : (show.seasonCount || r.seasons) === 1;
       if ((w.type === 'mini') !== mini) return false;
