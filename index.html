@@ -72,7 +72,10 @@ aside{display:flex;flex-direction:column;gap:var(--space-4);align-self:start}
 .count{font-family:var(--font-display);font-size:var(--text-xl);font-weight:600}
 .status{font-size:var(--text-sm);color:var(--color-text-muted)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:var(--space-4)}
-.show{display:grid;grid-template-columns:92px minmax(0,1fr);gap:var(--space-4);padding:var(--space-4);border-radius:var(--radius-lg);animation:pop var(--duration) var(--ease-bounce)}
+.show{display:grid;grid-template-columns:92px minmax(0,1fr);gap:var(--space-4);padding:var(--space-4);border-radius:var(--radius-lg)}
+.show.new{animation:pop var(--duration) var(--ease-bounce)}
+.show.leaving{overflow:hidden;transition:opacity 180ms var(--ease-out),transform 180ms var(--ease-out),height 260ms var(--ease-out) 140ms,padding 260ms var(--ease-out) 140ms,margin 260ms var(--ease-out) 140ms,border-width 260ms var(--ease-out) 140ms}
+.toast button{flex:none;min-height:36px;padding:0 var(--space-4)}
 @keyframes pop{from{transform:scale(.95);opacity:0}to{transform:none;opacity:1}}
 .poster{width:92px;aspect-ratio:2/3;border-radius:var(--radius-md);object-fit:cover;background:var(--color-surface-muted);display:grid;place-items:center;font-size:32px}
 .show h3{font-size:var(--text-base);margin:0 0 2px}
@@ -92,8 +95,8 @@ details.more p{font-size:var(--text-sm);margin:6px 0 0}
 .setup li{margin-bottom:6px}
 .keys{display:grid;gap:var(--space-4);margin:var(--space-4) 0}
 .foot{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-3);margin-top:var(--space-5)}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(92vw,520px);z-index:9;display:none}
-.toast.on{display:block;animation:pop var(--duration) var(--ease-bounce)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;max-width:min(92vw,520px);z-index:9;display:none}
+.toast.on{display:flex;align-items:center;gap:var(--space-3);animation:pop var(--duration) var(--ease-bounce)}
 dialog{border:0;padding:0;background:transparent;max-width:min(94vw,640px);width:100%}
 dialog::backdrop{background:rgba(28,26,38,.45)}
 .mobile-only{display:none!important}
@@ -278,7 +281,11 @@ const LS = {
 };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`; };
 let toastT;
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4000); }
+function toast(msg, action, fn) {
+  const t = $('toast'); t.textContent = msg;
+  if (action) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-secondary'; b.textContent = action; b.onclick = () => { t.classList.remove('on'); fn(); }; t.append(b); }
+  t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), action ? 6000 : 4000);
+}
 
 /* ---------- IndexedDB store ---------- */
 const DB = (() => {
@@ -562,7 +569,8 @@ function card(show) {
   else if (keys().om) scores.push(`<span class="chip">Checking ratings…</span>`);
   const iid = show.imdbId || r?.imdbId;
   const imdbLink = /^tt\d+$/.test(iid || '') ? `https://www.imdb.com/title/${iid}/` : '';
-  return `<article class="card show">
+  const isNew = !drawn.has(show.id); drawn.add(show.id);
+  return `<article class="card show${isNew ? ' new' : ''}" data-show="${esc(show.id)}">
     ${poster && /^https:\/\//.test(poster) ? `<img class="poster" src="${esc(poster)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<div class="poster">${show.showType === 'series' ? '📺' : '🎬'}</div>`}
     <div>
       <h3>${imdbLink ? `<a href="${esc(imdbLink)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">${esc(show.title)}</a>` : esc(show.title)}</h3>
@@ -578,6 +586,7 @@ function card(show) {
 }
 let visible = [];
 const PAGE = 120;
+const drawn = new Set(); // cards already on screen don't replay their pop-in when the list redraws
 let shown = PAGE;
 function render() {
   const f = F();
@@ -888,13 +897,28 @@ $('wishBtn').addEventListener('click', () => { location.hash = S.wishOnly ? '' :
 $('grid').addEventListener('click', async e => {
   const fb = e.target.closest('[data-follow]'); if (fb) return toggleFollow(S.shows.get(fb.dataset.follow));
   const b = e.target.closest('.mark'); if (!b) return;
-  const id = b.dataset.id, m = b.dataset.mark;
+  const id = b.dataset.id, m = b.dataset.mark, before = S.marks[id];
   if (S.marks[id] === m) delete S.marks[id]; else S.marks[id] = m;
   await DB.put('kv', 'marks', S.marks).catch(() => {});
   const sh = [...S.shows.values()].find(s => rk(s) === id);
-  if (m === 'seen' && S.marks[id] === 'seen' && sh && kindOf(sh) === 'series' && !followId(sh) && await toggleFollow(sh, true)) return;
-  toast(S.marks[id] === 'wish' ? 'Added to your wishlist.' : S.marks[id] === 'seen' ? 'Marked as seen.' : 'Mark removed.');
-  softRender();
+  let followed = false;
+  if (m === 'seen' && S.marks[id] === 'seen' && sh && kindOf(sh) === 'series' && !followId(sh)) followed = await toggleFollow(sh, true);
+  const stays = !sh || (S.wishOnly ? S.marks[id] === 'wish' : S.newOnly || matches(sh));
+  const undo = async () => {
+    if (before) S.marks[id] = before; else delete S.marks[id];
+    await DB.put('kv', 'marks', S.marks).catch(() => {});
+    if (followed && followId(sh)) { delete S.follow[followId(sh)]; await DB.put('kv', 'follow', S.follow); drawWatches(); }
+    softRender();
+  };
+  const msg = S.marks[id] === 'wish' ? 'Added to your wishlist.' : S.marks[id] === 'seen' ? (followed ? 'Marked as seen. You\'ll hear about new seasons.' : 'Marked as seen.') : 'Mark removed.';
+  toast(msg, S.marks[id] ? 'Undo' : '', undo);
+  const card = b.closest('.show');
+  if (stays || !card) return softRender();
+  // fade the card, then fold its space away so the cards below glide up instead of jumping
+  card.style.height = card.offsetHeight + 'px'; card.classList.add('leaving'); void card.offsetHeight;
+  Object.assign(card.style, { opacity: 0, transform: 'scale(.96)', height: '0px', paddingTop: '0px', paddingBottom: '0px', borderWidth: '0px', marginBottom: '-16px' });
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return softRender();
+  setTimeout(softRender, 420);
 });
 // Following a series for new seasons needs its Streaming Availability id. Netflix-only (uNoGS) titles get it
 // once through their IMDb id, which OMDb supplies.
@@ -912,9 +936,9 @@ async function toggleFollow(s, fromSeen) {
   S.follow[id] = { country: S.country, title: s.title, local: s.id, t: Date.now() };
   await DB.put('kv', 'follow', S.follow); await mirrorKeys();
   await DB.put('kv', 'seasonCheck', { ...((await DB.get('kv', 'seasonCheck')) || {}), [S.country]: ((await DB.get('kv', 'seasonCheck')) || {})[S.country] || Math.floor(Date.now() / 1000) });
-  toast(fromSeen ? "Marked as seen. You'll hear when a new season comes out." : "You'll get an alert when a new season comes out.");
+  if (!fromSeen) toast("You'll get an alert when a new season comes out.");
   if ('Notification' in window && isSecureContext && Notification.permission === 'default') await askNotify();
-  drawWatches(); drawNotif(); softRender();
+  drawWatches(); drawNotif(); if (!fromSeen) softRender();
   return true;
 }
 $('hideSeen').addEventListener('change', () => { LS.set('hideSeen', $('hideSeen').checked); render(); });
