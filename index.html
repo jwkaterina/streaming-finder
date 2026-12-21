@@ -235,7 +235,7 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
         <button class="btn btn-primary" id="loadMore" type="button">Load more from the catalog</button>
         <button class="btn btn-secondary" id="loadAll" type="button">Load next 500 titles</button>
       </div>
-      <p class="hint" style="text-align:center;margin-top:var(--space-3)" id="footHint">Everything you load is saved on this computer, so filters work instantly and the next visit costs no calls.</p>
+      <p class="hint" style="text-align:center;margin-top:var(--space-3)" id="footHint">Everything you load is saved on this device, so filters work instantly and the next visit costs no calls.</p>
     </section>
   </div>
 </main>
@@ -584,7 +584,7 @@ let shown = PAGE;
 function render() {
   const f = F();
   visible = S.wishOnly
-    ? [...S.shows.values()].filter(s => S.marks[rk(s)] === 'wish').sort(sorter(f.order))
+    ? [...S.shows.values()].filter(s => S.marks[rk(s)] === 'wish' && matches(s)).sort(sorter(f.order))
     : S.newOnly
     ? [...new Set(S.fresh.map(x => x.id))].map(id => S.shows.get(id)).filter(Boolean)
     : [...S.shows.values()].filter(matches).sort(sorter(f.order));
@@ -599,7 +599,12 @@ function render() {
   else $('loadMore').textContent = qs?.done ? 'All loaded for these filters' : 'Load more from the catalog';
   if (visible.length > shown) $('loadMore').disabled = false;
   const e = $('empty');
-  if (!visible.length && !noKey && S.country) {
+  document.querySelector('.foot').classList.toggle('hidden', S.wishOnly || S.newOnly);
+  $('footHint').classList.toggle('hidden', S.wishOnly || S.newOnly);
+  if (!visible.length && S.wishOnly) {
+    e.classList.remove('hidden');
+    e.innerHTML = `<div class="big">♡</div><p>None of your wishlist matches these filters. Loosen them under Filters to see more.</p>`;
+  } else if (!visible.length && !noKey && S.country && !S.newOnly) {
     e.classList.remove('hidden');
     e.innerHTML = qs?.done
       ? `<div class="big">🍿</div><p>Nothing matches these filters yet. Try loosening a rating or language.</p>`
