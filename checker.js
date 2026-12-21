@@ -89,6 +89,11 @@
     //    Netflix-only alert with a language filter relies on uNoGS alone.
     if (!(netflixOnly && langFilter)) {
       let cursor = '';
+      // the catalog accepts at most 32 entries (alerts saved before this limit was handled may have more)
+      let cats = (w.catalogs || '').split(',').filter(Boolean);
+      if (cats.length > 32) cats = [...new Set(cats.map(c => c.split('.')[0]))];
+      if (cats.length > 32) cats = [];
+      w.catalogs = cats.join(',');
       for (let page = 0; page < 3; page++) {
         const res = await sa('/changes', { country: w.country, change_type: 'new', item_type: 'show', catalogs: w.catalogs, show_type: w.type === 'mini' ? 'series' : w.type, from, include_unknown_dates: false, output_language: 'en', cursor }, k.sa);
         for (const s of Object.values(res.shows || {})) cands.set(s.id, s);

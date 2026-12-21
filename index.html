@@ -479,6 +479,10 @@ function serverQuery() {
     const types = c?.services.find(s => s.id === id)?.streamingOptionTypes || {};
     for (const t of PLAN_TYPES) if (types[t]) catalogs.push(`${id}.${t}`);
   }
+  // The catalog accepts at most 32 entries. With many services picked, send plain service ids
+  // (plan types are still filtered on the phone), and with nearly all of them, send none (= all services).
+  if (catalogs.length > 32) catalogs.splice(0, catalogs.length, ...svc);
+  if (catalogs.length > 32 || (c && svc.length >= c.services.length)) catalogs.length = 0;
   const sortServer = ['imdb', 'rt'].includes(f.order) ? 'rating' : f.order;
   const p = {
     country: S.country, catalogs: catalogs.join(','), show_type: S.type === 'mini' ? 'series' : S.type, genres: f.genre,
