@@ -1,0 +1,11 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const ctx = await b.newContext(); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  let calls = { sa: 0, un: 0 }; p.on('request', r => { if (r.url().includes('streaming-availability')) calls.sa++; if (r.url().includes('unogsng')) calls.un++; });
+  await ctx.route(/fonts\.|nflxso|omdbapi/, r => r.abort());
+  await p.goto('http://localhost:8765/'); await p.evaluate(k => { localStorage.clear(); localStorage.setItem('sf.saKey', JSON.stringify(k)); }, process.env.K);
+  await p.reload(); await p.waitForTimeout(4000);
+  await p.evaluate(() => { const { S, changed, drawServices } = __sf; S.country = 'de'; S.services.de = ['netflix']; document.getElementById('audio').value = 'ukr'; document.getElementById('yearMin').value = '2026'; drawServices(); changed(); });
+  await p.evaluate(() => __sf.fetchPages(200)); for (let i = 0; i < 120 && await p.evaluate(() => __sf.busy); i++) await p.waitForTimeout(500);
+  const t = await p.evaluate(() => __sf.visible.map(s => s.title + (s._unk?.de ? ' [unk]' : '')));
+  console.log('titles', t.length, 'unk', t.filter(x => x.endsWith('[unk]')).length, 'done', await p.evaluate(() => __sf.queryDone()), calls);
+  console.log(t.filter(x => /JonBen/.test(x)), t.slice(0, 12)); console.log('errors', errs); await b.close(); })();

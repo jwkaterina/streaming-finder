@@ -1,6 +1,6 @@
 /* Streaming finder service worker: offline app shell, background checks, notifications. */
 importScripts('checker.js');
-const CACHE = 'sf-v6';
+const CACHE = 'sf-v7';
 const SHELL = ['./', 'index.html', 'checker.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'badge-96.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

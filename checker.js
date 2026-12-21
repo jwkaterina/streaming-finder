@@ -38,43 +38,90 @@
     if (!r.ok) throw new Error('unogs ' + r.status);
     return r.json();
   }
-  async function omdb(show, key) {
-    const q = show.imdbId ? `i=${encodeURIComponent(show.imdbId)}`
-      : `t=${encodeURIComponent(show.title)}${show.releaseYear ? `&y=${show.releaseYear}` : ''}&type=${show.showType === 'series' ? 'series' : 'movie'}`;
-    await usage('om');
-    const j = await (await fetch(`https://www.omdbapi.com/?apikey=${encodeURIComponent(key)}&${q}`)).json();
-    if (j.Response === 'False') { if (/limit|invalid/i.test(j.Error || '')) throw new Error('omdb'); return { imdb: null, rt: null, country: '', genre: '', seasons: null, years: '', v: 2, t: Date.now() }; }
-    const rt = (j.Ratings || []).find(x => x.Source === 'Rotten Tomatoes')?.Value;
+  // OMDb record for a show. Titles without an IMDb id (Netflix-only ones from uNoGS) are looked up by title:
+  // exact year first, then a year either side (Netflix and IMDb often differ by one), then a title search.
+  // count() is called once per request so the caller can track the daily limit.
+  async function omdbFind(show, key, count) {
+    const call = async q => {
+      await count();
+      const j = await (await fetch(`https://www.omdbapi.com/?apikey=${encodeURIComponent(key)}&${q}`)).json();
+      if (j.Response === 'False') {
+        if (/limit/i.test(j.Error || '')) throw new Error('omdb-limit');
+        if (/invalid api key/i.test(j.Error || '')) throw new Error('omdb-key');
+        return null;
+      }
+      return j;
+    };
+    const type = show.showType === 'series' ? 'series' : 'movie';
+    const yr = show.releaseYear || show.firstAirYear || 0;
+    const start = j => parseInt(j.Year) || 0;
+    let j = null;
+    if (show.imdbId) j = await call(`i=${encodeURIComponent(show.imdbId)}`);
+    else {
+      const t = encodeURIComponent(show.title);
+      j = await call(`t=${t}&type=${type}${yr ? `&y=${yr}` : ''}`);
+      if (!j && yr) {
+        j = await call(`t=${t}&type=${type}`);
+        if (j && Math.abs(start(j) - yr) > 1 && !(type === 'series' && start(j) <= yr && (parseInt(String(j.Year).split(/[–-]/)[1]) || 9999) >= yr)) j = null;
+      }
+      if (!j) {
+        const s = await call(`s=${t}&type=${type}`);
+        const norm = x => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+        const hit = (s?.Search || []).find(x => norm(x.Title) === norm(show.title) && (!yr || Math.abs(start(x) - yr) <= 1))
+          || (s?.Search || []).find(x => !yr || Math.abs(start(x) - yr) <= 1);
+        if (hit) j = await call(`i=${hit.imdbID}`);
+      }
+    }
     const na = v => v && v !== 'N/A' ? v : '';
+    if (!j) return { imdb: null, rt: null, country: '', genre: '', seasons: null, years: '', found: false, v: 3, t: Date.now() };
+    const rt = (j.Ratings || []).find(x => x.Source === 'Rotten Tomatoes')?.Value;
     return { imdb: parseFloat(j.imdbRating) || null, rt: rt ? parseInt(rt) : null, votes: j.imdbVotes, country: na(j.Country), genre: na(j.Genre),
-      seasons: parseInt(j.totalSeasons) || null, years: na(j.Year).replace(/[-–]/, '–'), imdbId: j.imdbID, v: 2, t: Date.now() };
+      seasons: parseInt(j.totalSeasons) || null, years: na(j.Year).replace(/[-–]/, '–'), imdbId: j.imdbID, found: true, v: 3, t: Date.now() };
   }
+  const omdb = (show, key) => omdbFind(show, key, () => usage('om'));
+
+  // OMDb genre names -> the catalog's genre ids
+  const GENRE = { 'sci-fi': 'scifi', 'reality-tv': 'reality', 'talk-show': 'talk', 'game-show': 'reality' };
+  const genreIds = (show, r) => {
+    const ids = (show.genres || []).map(g => g.id);
+    for (const g of String(r?.genre || '').split(',')) { const k = g.trim().toLowerCase(); if (k) ids.push(GENRE[k] || k); }
+    return ids;
+  };
+  // 'movie', 'series', 'mini' or 'unsure'. Like IMDb: a single year ("2026") is a mini series, a run ("2026–") a series.
+  // Without IMDb's years: more than one season is a series; one season could be either.
+  const kind = (show, r) => {
+    if (show.showType !== 'series') return 'movie';
+    if (r?.years) return /^\d{4}$/.test(r.years) ? 'mini' : 'series';
+    return (show.seasonCount || r?.seasons || 0) > 1 ? 'series' : 'unsure';
+  };
   const decode = s => String(s ?? '').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
   const rk = s => s.imdbId || s.id;
 
   // Does a show pass the alert's filters? ratings: OMDb record or undefined. Returns true / false / 'rate' (needs a rating first).
-  function test(show, w, r) {
+  // hasOm: an OMDb key is set (otherwise ratings fall back to the catalog's own score).
+  function test(show, w, r, hasOm = true) {
     const yr = show.releaseYear || show.firstAirYear || 0;
     if (w.type === 'movie' && show.showType !== 'movie') return false;
     if ((w.type === 'series' || w.type === 'mini') && show.showType !== 'series') return false;
     if (w.yearMin > 1000 && yr < w.yearMin) return false;
     if (w.yearMax > 1000 && yr > w.yearMax) return false;
-    if (w.genre && (show.genres || []).length && !show.genres.some(g => g.id === w.genre)) return false;
     const opts = (show.streamingOptions?.[w.country] || []).filter(o => (!w.services.length || w.services.includes(o.service.id)) && (!w.inPlan || PLAN.includes(o.type)));
     if (!opts.length) return false;
     const nf = show._nf?.[w.country];
-    const unknownLangs = !!show._unk?.[w.country] && opts.some(o => o.service.id === 'netflix');
+    const unknownLangs = w.unk !== false && !!show._unk?.[w.country] && opts.some(o => o.service.id === 'netflix');
     const langs = (field, sub) => opts.flatMap(o => (o[field] || []).map(x => canon(sub ? x.locale?.language : x.language)).concat(o.service.id === 'netflix' && nf ? nf[sub ? 'subs' : 'audios'] : []));
     if (w.audio && !unknownLangs && !langs('audios').includes(w.audio)) return false;
     if (w.subs && !unknownLangs && !langs('subtitles', true).includes(w.subs)) return false;
+    // genre: only rule a title out once some source says which genres it has
+    if (w.genre) { const g = genreIds(show, r); if (g.length && !g.includes(w.genre)) return false; if (!g.length && hasOm && !r) return 'rate'; }
     const needsRating = w.imdb || w.type === 'mini' || w.type === 'series';
-    if (!r) return needsRating ? 'rate' : true;
-    if (w.imdb && (r.imdb == null || r.imdb < w.imdb)) return false;
-
-    if (show.showType === 'series' && (w.type === 'mini' || w.type === 'series')) {
-      const mini = r.years ? /^\d{4}$/.test(r.years) : (show.seasonCount || r.seasons) === 1;
-      if ((w.type === 'mini') !== mini) return false;
+    if (!r && hasOm) return needsRating ? 'rate' : true;
+    if (w.imdb) {
+      const v = r ? r.imdb : (show.rating ? show.rating / 10 : null);
+      if (v == null) { if (w.unrated === false) return false; } // no rating yet: kept unless the alert excludes unrated titles
+      else if (v < w.imdb) return false;
     }
+    if (w.type === 'mini' || w.type === 'series') { const k = kind(show, r); if (k !== 'unsure' && k !== w.type) return false; }
     return true;
   }
 
@@ -95,11 +142,16 @@
       if (cats.length > 32) cats = [...new Set(cats.map(c => c.split('.')[0]))];
       if (cats.length > 32) cats = [];
       w.catalogs = cats.join(',');
-      for (let page = 0; page < 3; page++) {
-        const res = await sa('/changes', { country: w.country, change_type: 'new', item_type: 'show', catalogs: w.catalogs, show_type: w.type === 'mini' ? 'series' : w.type, from, include_unknown_dates: false, output_language: 'en', cursor }, k.sa);
+      // resume where an interrupted check stopped, so a busy day can't push titles past the page budget
+      if (w.saCursor && w.saFrom) { cursor = w.saCursor; }
+      const saFrom = w.saCursor && w.saFrom ? w.saFrom : from;
+      let more = false;
+      for (let page = 0; page < 20; page++) {
+        const res = await sa('/changes', { country: w.country, change_type: 'new', item_type: 'show', catalogs: w.catalogs, show_type: w.type === 'mini' ? 'series' : w.type, from: saFrom, include_unknown_dates: false, output_language: 'en', cursor }, k.sa);
         for (const s of Object.values(res.shows || {})) cands.set(s.id, s);
-        if (!res.hasMore) break; cursor = res.nextCursor;
+        more = !!res.hasMore; if (!more) break; cursor = res.nextCursor;
       }
+      if (more) { w.saCursor = cursor; w.saFrom = saFrom; } else { delete w.saCursor; delete w.saFrom; }
     }
     // 2. Netflix titles in the chosen language: anything uNoGS lists that this alert hasn't seen before.
     if (netflix && langFilter) {
@@ -122,10 +174,15 @@
           cands.set(id, s);
         }
         // Titles Netflix added since the last check whose languages uNoGS hasn't recorded yet
-        if (!first) {
+        if (!first && w.unk !== false) {
           const d = new Date((w.last - 86400) * 1000); const since = d.toISOString().slice(0, 10);
-          const j2 = await unogs('/search', { countrylist: cid, type: w.type === 'mini' ? 'series' : w.type, newdate: since, orderby: 'dateDesc', limit: 100 }, k.sa);
-          for (const x of j2.results || []) {
+          const all = [];
+          for (let off = 0; off < 1000; off += 100) {
+            const j2 = await unogs('/search', { countrylist: cid, type: w.type === 'mini' ? 'series' : w.type, newdate: since, orderby: 'dateDesc', limit: 100, offset: off }, k.sa);
+            all.push(...(j2.results || []));
+            if ((j2.results || []).length < 100) break;
+          }
+          for (const x of all) {
             const id = 'nf' + x.nfid;
             if (seen.has('u' + x.nfid) || cands.has(id)) continue;
             seen.add('u' + x.nfid);
@@ -142,18 +199,26 @@
       }
     }
     // 3. Filter, fetching ratings only for titles that pass everything else.
+    //    Titles still waiting for a rating (daily limit, OMDb down) stay pending and are judged on the next check.
     const hits = [];
-    let rated = 0;
+    let rated = 0, omOk = !!k.om;
     const marks = (await get('kv', 'marks')) || {};
+    const since = w.pendingSince || {};
+    for (const id of Object.keys(since)) if (!cands.has(id)) { const s = await get('shows', id); if (s) cands.set(id, s); }
+    const pending = {};
     for (const s of cands.values()) {
       if (marks[rk(s)] === 'seen') continue;
       let r = await get('ratings', rk(s));
-      let ok = test(s, w, r);
-      if (ok === 'rate' && k.om && rated < 40) {
-        try { r = await omdb(s, k.om); rated++; await put('ratings', rk(s), r); ok = test(s, w, r); } catch { ok = false; }
+      let ok = test(s, w, r, !!k.om);
+      if (ok === 'rate' && omOk && rated < 60) {
+        try { r = await omdb(s, k.om); rated++; await put('ratings', rk(s), r); ok = test(s, w, r); } catch { omOk = false; }
       }
+      // after 3 days without a rating, judge it on what is known (better a surplus alert than a missed title)
+      if (ok === 'rate' && Date.now() - (since[s.id] || Date.now()) > 3 * 864e5) ok = test(s, w, r, false);
+      if (ok === 'rate') { pending[s.id] = since[s.id] || Date.now(); await put('shows', s.id, s); }
       if (ok === true) hits.push(s);
     }
+    w.pendingSince = Object.fromEntries(Object.entries(pending).slice(-500));
     for (const s of hits) {
       const old = await get('shows', s.id);
       if (old?.streamingOptions) s.streamingOptions = { ...old.streamingOptions, ...s.streamingOptions };
@@ -177,7 +242,7 @@
       const want = new Set(ids);
       const from = last[country] || now - 2 * 86400;
       let cursor = '';
-      for (let page = 0; page < 3; page++) {
+      for (let page = 0; page < 20; page++) {
         const res = await sa('/changes', { country, change_type: 'new', item_type: 'season', from, include_unknown_dates: false, output_language: 'en', cursor }, k.sa);
         for (const c of res.changes || []) {
           if (!want.has(c.showId) || !c.season) continue;
@@ -235,5 +300,5 @@
     });
   }
 
-  G.SFCheck = { run, notify, test };
+  G.SFCheck = { run, notify, test, omdbFind, genreIds, kind };
 })(self);
