@@ -12,7 +12,7 @@ async function fresh(b, opt = {}) {
 }
 const set = (p, f) => p.evaluate(f => { const { S, changed, drawServices } = __sf; const $ = id => document.getElementById(id);
   S.country = 'de'; S.services.de = f.services || ['netflix']; S.type = f.type || '';
-  $('audio').value = f.audio || ''; $('subs').value = ''; $('genre').value = f.genre || ''; $('imdb').value = f.imdb || 0;
+  $('audio').value = f.audio || ''; $('subs').value = ''; S.sel.genre = f.genres || { inc: f.genre ? [f.genre] : [], exc: [] }; S.sel.origin = f.origin || { inc: [], exc: [] }; $('imdb').value = f.imdb || 0;
   $('yearMin').value = f.yearMin || ''; $('yearMax').value = ''; $('unrated').checked = f.unrated !== false; $('unkLangs').checked = f.unk !== false; $('q').value = '';
   drawServices(); changed();
 }, f);
@@ -72,6 +72,48 @@ const loadAll = async p => { await p.evaluate(() => __sf.fetchPages(200)); await
     ok(cr.includes('The Witness') && cr.includes('The Murder of JonBenét Ramsey'), 'D: Netflix-only titles match a genre through IMDb (Crime)');
     ok(!cr.includes('Mating Season'), 'D: a Comedy is left out of Crime');
     ok(cr.includes('Office Romance'), 'D: a title with no genre info anywhere is kept');
+    // several genres, and excluding
+    await set(p, { audio: 'ukr', yearMin: 2026, genres: { inc: ['crime', 'comedy'], exc: [] } }); await p.waitForTimeout(200);
+    let g2 = await titles(p);
+    ok(g2.includes('The Witness') && g2.includes('Mating Season'), 'J: Crime OR Comedy shows both');
+    await set(p, { audio: 'ukr', yearMin: 2026, genres: { inc: [], exc: ['comedy'] } }); await p.waitForTimeout(200);
+    g2 = await titles(p);
+    ok(!g2.includes('Mating Season') && g2.includes('The Witness') && g2.includes('Office Romance'), 'J: excluding Comedy hides only comedies');
+    await set(p, { audio: 'ukr', yearMin: 2026, genres: { inc: ['crime'], exc: ['documentary'] } }); await p.waitForTimeout(200);
+    g2 = await titles(p);
+    ok(g2.includes('The Witness') && !g2.includes('The Murder of JonBenét Ramsey'), 'J: Crime but not Documentary');
+    // country of origin
+    await set(p, { audio: 'ukr', yearMin: 2026, origin: { inc: ['United Kingdom', 'Spain'], exc: [] } }); await p.waitForTimeout(200);
+    let o = await titles(p);
+    ok(o.includes('The Witness') && o.includes('The Marked Woman') && !o.includes('Mating Season'), 'K: made in UK or Spain');
+    ok(o.includes('Office Romance') && await p.locator('text=Country not known').count() > 0, 'K: a title with unknown origin is kept, with a chip');
+    await set(p, { audio: 'ukr', yearMin: 2026, origin: { inc: [], exc: ['United States'] } }); await p.waitForTimeout(200);
+    o = await titles(p);
+    ok(!o.includes('The Murder of JonBenét Ramsey') && !o.includes('Mating Season') && o.includes('The Witness'), 'K: excluding the US (IMDb says "USA") works');
+    const opts = await p.evaluate(() => [...document.querySelectorAll('.tri[data-pick=origin] button[data-v]')].map(b => b.dataset.v).slice(0, 8));
+    ok(opts.includes('United States') && opts.includes('Spain') && opts.includes('Norway'), 'K: country list starts with countries in your titles: ' + opts.join(', '));
+    // picker taps: none -> include -> exclude -> none
+    await set(p, { audio: 'ukr', yearMin: 2026 }); await p.evaluate(() => document.getElementById('genrePick').open = true);
+    const btn = p.locator('.tri[data-pick=genre] button[data-v=crime]');
+    await btn.click(); const s1 = await btn.getAttribute('data-s'); await btn.click(); const s2 = await btn.getAttribute('data-s'); await btn.click(); const s3 = await btn.getAttribute('data-s');
+    ok(s1 === 'inc' && s2 === 'exc' && s3 === '', `K: tapping cycles include, exclude, off (${s1}, ${s2}, "${s3}")`);
+    // wishlist screen
+    await p.evaluate(async () => { const { S, DB, rk } = __sf; for (const t of ['The Witness', 'Mating Season', 'Office Romance']) { const s = [...S.shows.values()].find(x => x.title === t); S.marks[rk(s)] = 'wish'; } await DB.put('kv', 'marks', S.marks); });
+    await set(p, { audio: 'ukr', yearMin: 2026, type: 'movie' }); // browse filters must not affect the wishlist
+    await p.click('#tabWish'); await p.waitForTimeout(400);
+    let wl = await titles(p);
+    ok(wl.length === 3, 'L: wishlist shows all 3 saved titles whatever the Browse filters say: ' + wl.join(', '));
+    ok(await p.isVisible('#wishBar') && !(await p.isVisible('#filters')), 'L: wishlist has its own filter bar; Browse filters are hidden');
+    ok(await p.getAttribute('#tabWish', 'aria-current') === 'page' && await p.textContent('#wishN') === '3', 'L: Wishlist tab is active and shows 3');
+    await p.click('#wType button[data-v=series]'); await p.waitForTimeout(200);
+    wl = await titles(p); ok(wl.length === 1 && wl[0] === 'The Witness', 'L: wishlist type filter (Series): ' + wl.join(', '));
+    await p.click('#wType button[data-v=""]'); await p.evaluate(() => document.getElementById('wGenrePick').open = true);
+    await p.click('.tri[data-pick=wgenre] button[data-v=comedy]'); await p.click('.tri[data-pick=wgenre] button[data-v=comedy]'); await p.waitForTimeout(200);
+    wl = await titles(p); ok(wl.length === 2 && !wl.includes('Mating Season'), 'L: wishlist can exclude a genre: ' + wl.join(', '));
+    await p.click('#tabBrowse'); await p.waitForTimeout(300);
+    ok(await p.isVisible('#filters') && !(await p.isVisible('#wishBar')) && !(await titles(p)).includes('The Witness'), 'L: back on Browse, its own filters apply again (Movies)');
+    await p.reload(); await p.waitForTimeout(1200);
+    ok(await p.textContent('#wishN') === '3', 'L: wishlist survives a reload');
     ok(!errs.length, 'A-D: no page errors ' + errs.join(' | '));
     await ctx.close(); }
 
@@ -136,6 +178,15 @@ const loadAll = async p => { await p.evaluate(() => __sf.fetchPages(200)); await
         noOmdb: SFCheck.test(show, w, undefined, false),
       };
     });
+    const legacy = await p.evaluate(() => {
+      const show = { id: 'x', showType: 'movie', releaseYear: 2026, genres: [{ id: 'drama' }], rating: 0, streamingOptions: { de: [{ service: { id: 'netflix' }, type: 'subscription', audios: [], subtitles: [] }] } };
+      const base = { country: 'de', services: ['netflix'], type: '', imdb: 0, audio: '', subs: '', yearMin: 0, yearMax: 0, inPlan: true };
+      const r = { imdb: 7, country: 'USA, Ukraine', genre: 'Drama', years: '2026' };
+      return [SFCheck.test(show, { ...base, genre: 'drama' }, r), SFCheck.test(show, { ...base, genre: 'comedy' }, r),
+        SFCheck.test(show, { ...base, origin: { inc: ['Ukraine'], exc: [] } }, r), SFCheck.test(show, { ...base, origin: { inc: [], exc: ['United States'] } }, r),
+        SFCheck.test(show, { ...base, origin: { inc: ['Spain'], exc: [] } }, undefined), SFCheck.test(show, { ...base, genres: { inc: ['comedy', 'drama'], exc: [] } }, r)];
+    });
+    ok(JSON.stringify(legacy) === '[true,false,true,false,"rate",true]', 'I: alerts: old single-genre alerts still work; country and several genres work ' + JSON.stringify(legacy));
     ok(u.needsRating === 'rate' && u.unrated === true && u.unratedOff === false && u.wrongGenre === false && u.mini === false && u.noOmdb === true, 'I: alert filter rules ' + JSON.stringify(u));
     // SA change feed longer than the page budget: resumes next time
     m.st.changePages = 25;

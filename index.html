@@ -116,6 +116,35 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
 .watch button{flex:none;min-height:32px;padding:0 var(--space-3)}
 .stack{display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-3)}
 .newtag{background:var(--color-pink);color:var(--color-pink-ink)}
+/* include / exclude pickers: tap once to include, twice to exclude, three times to clear */
+.tri{display:flex;flex-wrap:wrap;gap:6px;margin-top:var(--space-2)}
+.tri button{min-height:32px;padding:0 var(--space-3);border-radius:var(--radius-full);border:2px solid var(--color-border-strong);background:var(--color-surface);color:var(--color-text);font:700 var(--text-xs)/1 var(--font-sans);cursor:pointer;transition:transform var(--duration-fast) var(--ease-bounce)}
+.tri button:active{transform:scale(.95)}
+.tri button[data-s=inc]{background:var(--color-mint);color:var(--color-mint-ink);border-color:var(--color-mint-ink)}
+.tri button[data-s=inc]::before{content:"✓ "}
+.tri button[data-s=exc]{background:var(--color-pink);color:var(--color-pink-ink);border-color:var(--color-pink-ink)}
+.tri button[data-s=exc]::before{content:"✕ "}
+.tri button[data-s=exc] span{text-decoration:line-through}
+.tri .more-btn{border-style:dashed;color:var(--color-text-muted)}
+details.pick{margin-top:var(--space-4)}
+details.pick summary{cursor:pointer;font-weight:700;font-size:var(--text-sm);list-style:none;display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);min-height:32px}
+details.pick summary::-webkit-details-marker{display:none}
+details.pick summary::after{content:"▾";color:var(--color-text-muted)}
+details.pick[open] summary::after{content:"▴"}
+details.pick summary .sel{font-weight:600;color:var(--color-text-muted);font-size:var(--text-xs);text-align:end;flex:1}
+/* screens */
+header .wrap.tabs{display:flex;justify-content:flex-start;gap:var(--space-2);padding-block:0 var(--space-4);flex-wrap:nowrap;overflow-x:auto}
+@media (max-width:600px){header .wrap.tabs{padding-block:0 12px}.tabs a{padding:0 var(--space-3);font-size:var(--text-xs);white-space:nowrap}}
+body.view-wish #status,body.view-wish #exportBtn{display:none}
+.tabs a{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 var(--space-4);border-radius:var(--radius-full);font-weight:700;font-size:var(--text-sm);text-decoration:none;color:var(--color-text-muted);background:var(--color-surface-muted)}
+.tabs a[aria-current=page]{background:var(--color-primary);color:var(--color-on-primary);box-shadow:var(--shadow-pop)}
+.tabs .n{background:color-mix(in srgb,currentColor 18%,transparent);border-radius:var(--radius-full);padding:0 7px;font-size:var(--text-xs)}
+body.view-wish main .wrap,body.view-new main .wrap{grid-template-columns:minmax(0,1fr)}
+body.view-wish aside,body.view-new aside,body.view-wish #filtersBtn,body.view-new #filtersBtn{display:none!important}
+#wishBar{margin-bottom:var(--space-4)}
+#wishBar .top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:var(--space-3);align-items:end}
+@media (max-width:700px){#wishBar .top{grid-template-columns:minmax(0,1fr)}}
+#wishBar .seg{grid-template-columns:repeat(4,minmax(0,1fr))}
 </style>
 </head>
 <body>
@@ -132,6 +161,11 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
       <button class="btn btn-ghost" id="openKeys" type="button">API keys</button>
     </div>
   </div>
+  <nav class="wrap tabs" aria-label="Screens">
+    <a href="#" id="tabBrowse" aria-current="page">🔎 Browse</a>
+    <a href="#wishlist" id="tabWish">♡ Wishlist <span class="n" id="wishN">0</span></a>
+    <a href="#new" id="tabNew">✨ New for you <span class="n" id="newN">0</span></a>
+  </nav>
 </header>
 
 <main>
@@ -175,10 +209,8 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
           </div>
         </div>
         <label class="check" style="margin-top:var(--space-2)"><input type="checkbox" id="unkLangs" checked> Also show new Netflix titles whose languages aren't listed yet</label>
-        <div class="field" style="margin-top:var(--space-4)">
-          <label class="label" for="genre">Genre</label>
-          <select class="select" id="genre"><option value="">Any</option></select>
-        </div>
+        <details class="pick" id="genrePick"><summary>Genre <span class="sel"></span></summary><div class="tri" data-pick="genre"></div></details>
+        <details class="pick" id="originPick"><summary>Country of origin <span class="sel"></span></summary><div class="tri" data-pick="origin"></div><p class="hint">Where it was made, from IMDb. Tap once to include, twice to exclude.</p></details>
         <div class="row2" style="margin-top:var(--space-4)">
           <div class="field">
             <label class="label" for="yearMin">From year</label>
@@ -221,14 +253,24 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
       <div class="toolbar">
         <div class="left">
           <span class="count" id="count">0 titles</span>
-          <button class="chip newtag hidden" id="newBtn" type="button" style="border:0;cursor:pointer;min-height:32px">New for you</button>
-          <button class="chip chip-mint hidden" id="wishBtn" type="button" style="border:0;cursor:pointer;min-height:32px">Wishlist</button>
           <span class="status" id="status"></span>
         </div>
         <div class="left">
           <button class="btn btn-secondary mobile-only" id="filtersBtn" type="button">Filters and alerts</button>
           <button class="btn btn-ghost" id="exportBtn" type="button">Copy list</button>
         </div>
+      </div>
+      <div id="wishBar" class="card hidden">
+        <div class="top">
+          <div class="field"><span class="label">Show me</span>
+            <div class="seg" id="wType"><button type="button" data-v="" aria-pressed="true">All</button><button type="button" data-v="movie" aria-pressed="false">Movies</button><button type="button" data-v="series" aria-pressed="false">Series</button><button type="button" data-v="mini" aria-pressed="false">Mini</button></div></div>
+          <div class="field"><label class="label" for="wQ">Title contains</label><input class="input" id="wQ" type="search" placeholder="e.g. dune"></div>
+          <div class="field"><label class="label" for="wOrder">Sort by</label>
+            <select class="select" id="wOrder"><option value="added">Recently added</option><option value="imdb">IMDb rating</option><option value="release_date">Newest</option><option value="original_title">Title A to Z</option></select></div>
+        </div>
+        <details class="pick" id="wGenrePick"><summary>Genre <span class="sel"></span></summary><div class="tri" data-pick="wgenre"></div></details>
+        <details class="pick" id="wOriginPick"><summary>Country of origin <span class="sel"></span></summary><div class="tri" data-pick="worigin"></div><p class="hint">Tap once to include, twice to exclude.</p></details>
+        <label class="check" style="margin-top:var(--space-3)"><input type="checkbox" id="wHere"> Only what I can watch on my services in this country</label>
       </div>
       <div id="setup" class="card setup hidden"></div>
       <div class="grid" id="grid"></div>
@@ -368,13 +410,21 @@ const S = {
   services: LS.get('services', {}), // country -> [ids]
   type: LS.get('type', ''),
   queries: LS.get('queries', {}),   // server query key -> {cursor, done}
-  busy: false, watches: [], fresh: [], newOnly: false, wishOnly: false, seenFresh: 0, marks: {}, follow: {}
+  busy: false, watches: [], fresh: [], newOnly: false, wishOnly: false, seenFresh: 0, marks: {}, follow: {},
+  genres: [],                // [{id, name}] from the catalog
+  // include / exclude choices. Browse and wishlist keep their own.
+  sel: { genre: LS.get('genreSel', null), origin: LS.get('originSel', { inc: [], exc: [] }), wgenre: null, worigin: null },
+  wish: LS.get('wishF', { type: '', q: '', order: 'added', here: false }),
+  wishAt: LS.get('wishAt', {})  // rk -> when it was added to the wishlist
 };
+// earlier versions had a single genre
+if (!S.sel.genre) { const g = LS.get('genre', ''); S.sel.genre = { inc: g ? [g] : [], exc: [] }; }
+S.sel.wgenre = LS.get('wgenreSel', { inc: [], exc: [] }); S.sel.worigin = LS.get('woriginSel', { inc: [], exc: [] });
 
 /* ---------- filters ---------- */
 const F = () => ({
   imdb: +$('imdb').value, rt: 0 /* Rotten Tomatoes removed: OMDb has it for movies only */, audio: $('audio').value, subs: $('subs').value,
-  genre: $('genre').value, yearMin: +$('yearMin').value || 0, yearMax: +$('yearMax').value || 0, q: $('q').value.trim().toLowerCase(),
+  genre: S.sel.genre, origin: S.sel.origin, yearMin: +$('yearMin').value || 0, yearMax: +$('yearMax').value || 0, q: $('q').value.trim().toLowerCase(),
   order: $('order').value, inPlan: $('inPlan').checked, unrated: $('unrated').checked, unk: $('unkLangs').checked
 });
 const PLAN_TYPES = ['subscription', 'free', 'addon'];
@@ -390,6 +440,15 @@ function optionsFor(show) {
       subtitles: (o.subtitles || []).concat(nf.subs.map(language => ({ locale: { language } })))
     });
 }
+/* Include / exclude: a title passes when it has at least one included value (if any are included) and none of the
+   excluded ones. A title whose values aren't known yet passes (nothing is hidden for missing data). */
+const selActive = sel => !!(sel && (sel.inc.length || sel.exc.length));
+function selPass(sel, values) {
+  if (!selActive(sel) || !values.length) return true;
+  if (sel.exc.some(v => values.includes(v))) return false;
+  return !sel.inc.length || sel.inc.some(v => values.includes(v));
+}
+const originsOf = r => SFCheck.origins(r);
 /* uNoGS fills the gap in Netflix language data: it filters Netflix by audio and subtitle language server-side. */
 function unogsPlan() {
   const f = F(); const svc = chosenServices();
@@ -494,7 +553,9 @@ function serverQuery() {
   if (catalogs.length > 32 || (c && svc.length >= c.services.length)) catalogs.length = 0;
   const sortServer = ['imdb', 'rt'].includes(f.order) ? 'rating' : f.order;
   const p = {
-    country: S.country, catalogs: catalogs.join(','), show_type: S.type === 'mini' ? 'series' : S.type, genres: f.genre,
+    country: S.country, catalogs: catalogs.join(','), show_type: S.type === 'mini' ? 'series' : S.type,
+    // included genres go to the catalog (any of them); exclusions are applied on the phone
+    genres: f.genre.inc.join(','), genres_relation: f.genre.inc.length > 1 ? 'or' : '',
     year_min: f.yearMin > 1000 ? f.yearMin : '', year_max: f.yearMax > 1000 ? f.yearMax : '', keyword: f.q, order_by: sortServer,
     order_direction: ['original_title'].includes(sortServer) ? 'asc' : 'desc',
     // no rating_min here: it drops titles the catalog hasn't scored yet (score 0) and its score isn't IMDb's.
@@ -526,7 +587,12 @@ function matches(show, lenient) {
   if (S.marks[rk(show)] === 'seen' && $('hideSeen').checked) return false;
   const opts = optionsFor(show); if (!opts.length) return false;
   if (f.q && !(`${show.title} ${show.originalTitle}`.toLowerCase().includes(f.q))) return false;
-  if (f.genre) { const g = SFCheck.genreIds(show, S.ratings.get(rk(show))); if (g.length && !g.includes(f.genre)) return false; } // no genre known yet: keep it
+  if (!selPass(f.genre, SFCheck.genreIds(show, S.ratings.get(rk(show))))) return false; // no genre known yet: kept
+  if (selActive(f.origin)) {
+    const r0 = S.ratings.get(rk(show));
+    if (!r0 && keys().om && !omStop) { if (!lenient) return false; } // country of origin comes with the IMDb lookup
+    else if (!selPass(f.origin, originsOf(r0))) return false;
+  }
   const yr = show.releaseYear || show.firstAirYear || 0;
   if (f.yearMin > 1000 && yr < f.yearMin) return false;
   if (f.yearMax > 1000 && yr > f.yearMax) return false;
@@ -544,6 +610,25 @@ function matches(show, lenient) {
   if (f.rt) { if (r?.rt == null ? !(lenient && keys().om && !r) : r.rt < f.rt) return false; }
   return true;
 }
+// The wishlist screen has its own filters and ignores the Browse filters.
+function wishMatches(show) {
+  if (S.marks[rk(show)] !== 'wish') return false;
+  const w = S.wish; const r = S.ratings.get(rk(show));
+  if (w.type === 'movie' && show.showType !== 'movie') return false;
+  if ((w.type === 'series' || w.type === 'mini') && show.showType !== 'series') return false;
+  if (w.type === 'series' || w.type === 'mini') { const k = SFCheck.kind(show, r); if (k !== 'unsure' && k !== w.type) return false; }
+  if (w.q && !(`${show.title} ${show.originalTitle}`.toLowerCase().includes(w.q.toLowerCase()))) return false;
+  if (!selPass(S.sel.wgenre, SFCheck.genreIds(show, r))) return false;
+  if (!selPass(S.sel.worigin, originsOf(r))) return false;
+  if (w.here && !optionsFor(show).length) return false;
+  return true;
+}
+// one wishlist entry per title: the same film can be saved under the catalog's id and Netflix's
+function wishList() {
+  const seenK = new Set(); const out = [];
+  for (const s of S.shows.values()) { const k = rk(s); if (seenK.has(k)) continue; if (wishMatches(s)) { seenK.add(k); out.push(s); } }
+  return out;
+}
 function sorter(order) {
   const imdbOf = s => S.ratings.get(rk(s))?.imdb ?? (s.rating / 10) - .001;
   const rtOf = s => S.ratings.get(rk(s))?.rt ?? -1;
@@ -553,7 +638,8 @@ function sorter(order) {
     rt: (a, b) => rtOf(b) - rtOf(a) || imdbOf(b) - imdbOf(a),
     release_date: (a, b) => yr(b) - yr(a),
     original_title: (a, b) => a.title.localeCompare(b.title),
-    popularity_1year: (a, b) => (a._rank ?? 1e9) - (b._rank ?? 1e9)
+    popularity_1year: (a, b) => (a._rank ?? 1e9) - (b._rank ?? 1e9),
+    added: (a, b) => (S.wishAt[rk(b)] || 0) - (S.wishAt[rk(a)] || 0)
   }[order] || ((a, b) => 0);
 }
 
@@ -563,7 +649,7 @@ const TYPE_LABEL = { subscription: '', free: 'free', addon: 'add-on', rent: 'ren
 const genresOf = (s, r) => (s.genres || []).length ? s.genres.slice(0, 3).map(g => g.name).join(', ') : (r?.genre || '');
 function card(show) {
   const r = S.ratings.get(rk(show));
-  const opts = optionsFor(show);
+  const opts = S.wishOnly ? (show.streamingOptions?.[S.country] || []) : optionsFor(show);
   const yr = show.showType === 'series' ? (S.ratings.get(rk(show))?.years || `${show.firstAirYear || ''}${show.lastAirYear && show.lastAirYear !== show.firstAirYear ? '–' + show.lastAirYear : ''}`) : (show.releaseYear || '');
   const seen = new Set(); const where = [];
   for (const o of opts) {
@@ -577,6 +663,9 @@ function card(show) {
   const scores = [];
   const ns = S.newOnly && S.fresh.find(x => x.id === show.id && x.season);
   if (isUnk(show) && (F().audio || F().subs)) scores.push(`<span class="chip chip-peach" title="Netflix hasn't published this title's languages to our data source yet">Languages not listed yet</span>`);
+  const originF = S.wishOnly ? S.sel.worigin : S.sel.origin;
+  if (selActive(originF) && r && !originsOf(r).length) scores.push(`<span class="chip chip-sky" title="IMDb doesn't list where it was made">Country not known</span>`);
+  if (S.wishOnly && !opts.length && S.country) scores.push(`<span class="chip chip-peach">Not streaming in ${esc(S.countries?.[S.country]?.name || S.country.toUpperCase())} right now</span>`);
   if (ns) scores.push(`<span class="chip chip-pink">Season ${esc(ns.season)} is new</span>`);
   if (r?.imdb != null) scores.push(`<span class="chip chip-butter">IMDb ${r.imdb.toFixed(1)}</span>`);
   else if (show.rating) scores.push(`<span class="chip chip-butter" title="Streaming Availability's own score; IMDb loads once ratings are fetched">Score ${(show.rating / 10).toFixed(1)}</span>`);
@@ -605,8 +694,10 @@ const drawn = new Set(); // cards already on screen don't replay their pop-in wh
 let shown = PAGE;
 function render() {
   const f = F();
+  document.body.classList.toggle('view-wish', S.wishOnly); document.body.classList.toggle('view-new', S.newOnly);
+  $('wishBar').classList.toggle('hidden', !S.wishOnly);
   visible = S.wishOnly
-    ? [...S.shows.values()].filter(s => S.marks[rk(s)] === 'wish' && matches(s)).sort(sorter(f.order))
+    ? wishList().sort(sorter(S.wish.order))
     : S.newOnly
     ? [...new Set(S.fresh.map(x => x.id))].map(id => S.shows.get(id)).filter(Boolean)
     : [...S.shows.values()].filter(matches).sort(sorter(f.order));
@@ -625,7 +716,9 @@ function render() {
   $('footHint').classList.toggle('hidden', S.wishOnly || S.newOnly);
   if (!visible.length && S.wishOnly) {
     e.classList.remove('hidden');
-    e.innerHTML = `<div class="big">♡</div><p>None of your wishlist matches these filters. Loosen them under Filters to see more.</p>`;
+    const any = Object.values(S.marks).includes('wish');
+    e.innerHTML = any ? `<div class="big">♡</div><p>Nothing on your wishlist matches these filters. Loosen them above to see more.</p>`
+      : `<div class="big">♡</div><p>Your wishlist is empty. Tap ♡ Wishlist on any title to save it here.</p><a class="btn btn-primary" href="#">Browse titles</a>`;
   } else if (!visible.length && !noKey && S.country && !S.newOnly) {
     e.classList.remove('hidden');
     e.innerHTML = qs?.done
@@ -741,9 +834,10 @@ async function queueRatings() {
   try {
     // rate what is on screen first, then every title the rating filters still need to judge
     const f = F();
-    const pool = (f.imdb || f.rt || ['imdb', 'rt'].includes(f.order))
+    const pool = (f.imdb || f.rt || ['imdb', 'rt'].includes(f.order) || selActive(f.origin))
       ? [...S.shows.values()].filter(s => matches(s, true)) // only titles that pass every non-rating filter, to spare the daily OMDb limit
       : visible.slice(0, shown);
+    if (S.wishOnly) pool.push(...wishList()); // the wishlist's genre and country filters need IMDb data for every saved title
     // refetch: never fetched, old format, a lookup that found nothing with the older, stricter title search,
     // no rating yet and more than 3 days old (new titles get rated later), or missing fields a filter needs
     const stale = s => { const r = S.ratings.get(rk(s)); return !r || !(r.v >= 2) || (r.imdb == null && (r.v < 3 || Date.now() - r.t > 3 * 864e5)) || (s.showType === 'series' && !('years' in r)) || (!(s.genres || []).length && !('genre' in r)); };
@@ -764,7 +858,7 @@ async function queueRatings() {
     omStop = true;
     toast(e.message === 'omdb-key' ? 'The OMDb key was refused. Check it under API keys.' : 'OMDb daily limit reached. Ratings fill in again tomorrow.');
     $('status').textContent = '';
-  } finally { rq = false; if (fetched) softRender(); }
+  } finally { rq = false; if (fetched) { softRender(); drawPickers(); } }
 }
 let sr;
 function softRender() { cancelAnimationFrame(sr); sr = requestAnimationFrame(() => { const y = scrollY; render(); scrollTo(0, y); }); }
@@ -795,7 +889,7 @@ function drawServices() {
 async function loadGenres() {
   let g = await DB.get('kv', 'genres').catch(() => null);
   if (!g && keys().sa) { try { g = { t: Date.now(), data: await sa('/genres', { output_language: 'en' }) }; await DB.put('kv', 'genres', g); } catch {} }
-  if (g) { const cur = $('genre').value || LS.get('genre', ''); $('genre').innerHTML = '<option value="">Any</option>' + g.data.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join(''); $('genre').value = cur; }
+  if (g) { S.genres = g.data; drawPickers(); }
 }
 function drawLangs() {
   const opts = ['<option value="">Any</option>'].concat(LANGS.slice().sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<option value="${c}">${n}</option>`));
@@ -842,7 +936,7 @@ function rowsForExport() {
 addEventListener('claude:export', e => e.detail?.setRows?.('#grid', rowsForExport()));
 
 /* ---------- events ---------- */
-function persist() { LS.set('country', S.country); LS.set('services', S.services); LS.set('type', S.type); for (const id of ['audio', 'subs', 'genre', 'imdb', 'yearMin', 'yearMax', 'order', 'inPlan', 'unrated', 'unkLangs']) LS.set(id, $(id).type === 'checkbox' ? $(id).checked : $(id).value); }
+function persist() { LS.set('country', S.country); LS.set('services', S.services); LS.set('type', S.type); for (const id of ['audio', 'subs', 'imdb', 'yearMin', 'yearMax', 'order', 'inPlan', 'unrated', 'unkLangs']) LS.set(id, $(id).type === 'checkbox' ? $(id).checked : $(id).value); }
 let refreshT; function changed() { shown = PAGE; persist(); render(); clearTimeout(refreshT); refreshT = setTimeout(refreshStale, 1500); }
 $('country').addEventListener('change', e => { S.country = e.target.value; drawServices(); changed(); });
 $('services').addEventListener('click', e => {
@@ -853,7 +947,7 @@ $('services').addEventListener('click', e => {
 $('type').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.type = b.dataset.v; for (const x of $('type').children) x.setAttribute('aria-pressed', x === b); changed(); });
 const outs = () => { $('imdbOut').textContent = +$('imdb').value ? `${$('imdb').value}+` : 'Any'; };
 for (const id of ['imdb']) $(id).addEventListener('input', () => { outs(); changed(); });
-for (const id of ['audio', 'subs', 'genre', 'order', 'inPlan', 'unrated', 'unkLangs']) $(id).addEventListener('change', changed);
+for (const id of ['audio', 'subs', 'order', 'inPlan', 'unrated', 'unkLangs']) $(id).addEventListener('change', changed);
 let qt; for (const id of ['q', 'yearMin', 'yearMax']) $(id).addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(changed, 250); });
 $('loadMore').addEventListener('click', () => { if (visible.length > shown) { shown += PAGE; render(); } else fetchPages(15, 24); });
 $('loadAll').addEventListener('click', () => fetchPages(25)); // 25 pages (about 500 titles) per click, to protect the free monthly cap
@@ -876,6 +970,59 @@ $('exportBtn').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(tsv); toast(`Copied ${rows.length} titles. Paste into a spreadsheet.`); } catch { toast('Copy was blocked by the browser.'); }
 });
 
+/* ---------- include / exclude pickers ---------- */
+const COUNTRY_TOP = ['United States', 'United Kingdom', 'Ukraine', 'Germany', 'France', 'Spain', 'Italy', 'South Korea', 'Japan', 'India', 'Canada', 'Australia', 'Sweden', 'Denmark', 'Norway', 'Poland', 'Turkey', 'Mexico', 'Brazil', 'Argentina', 'Belgium', 'Netherlands', 'Ireland', 'China', 'Israel', 'Finland', 'Iceland', 'Colombia', 'Thailand', 'Philippines', 'Nigeria', 'South Africa', 'Egypt', 'Indonesia', 'Austria', 'Switzerland', 'Czech Republic', 'Portugal', 'Greece', 'New Zealand', 'Russia', 'Hong Kong', 'Taiwan'];
+const pickAll = {}; // which pickers show every country
+function pickOptions(kind) {
+  if (kind === 'genre' || kind === 'wgenre') return S.genres.map(g => ({ id: g.id, name: g.name }));
+  // countries: the ones in loaded IMDb data first (most common first), then the usual ones
+  const n = new Map();
+  for (const r of S.ratings.values()) for (const c of originsOf(r)) n.set(c, (n.get(c) || 0) + 1);
+  const list = [...n.keys()].sort((a, b) => n.get(b) - n.get(a));
+  for (const c of COUNTRY_TOP) if (!n.has(c)) list.push(c);
+  return list.map(c => ({ id: c, name: c }));
+}
+function drawPickers() {
+  for (const kind of ['genre', 'origin', 'wgenre', 'worigin']) {
+    const box = document.querySelector(`.tri[data-pick="${kind}"]`); if (!box) continue;
+    const sel = S.sel[kind]; const opts = pickOptions(kind);
+    const chosen = new Set([...sel.inc, ...sel.exc]);
+    const isCountry = kind.endsWith('origin');
+    let show = opts;
+    if (isCountry && !pickAll[kind]) { show = opts.slice(0, 14); for (const c of chosen) if (!show.some(o => o.id === c)) show.push({ id: c, name: c }); }
+    box.innerHTML = show.map(o => `<button type="button" data-v="${esc(o.id)}" data-s="${sel.inc.includes(o.id) ? 'inc' : sel.exc.includes(o.id) ? 'exc' : ''}"><span>${esc(o.name)}</span></button>`).join('')
+      + (isCountry && opts.length > 14 ? `<button type="button" class="more-btn" data-more="1">${pickAll[kind] ? 'Fewer' : `All ${opts.length} countries`}</button>` : '')
+      + (chosen.size ? `<button type="button" class="more-btn" data-clear="1">Clear</button>` : '');
+    const name = v => opts.find(o => o.id === v)?.name || v;
+    const sum = [sel.inc.map(name).join(', '), sel.exc.length ? 'not ' + sel.exc.map(name).join(', ') : ''].filter(Boolean).join(' · ');
+    box.closest('details').querySelector('.sel').textContent = sum || 'Any';
+  }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.tri button'); if (!b) return;
+  const kind = b.closest('.tri').dataset.pick; const sel = S.sel[kind];
+  if (b.dataset.more) { pickAll[kind] = !pickAll[kind]; return drawPickers(); }
+  if (b.dataset.clear) { sel.inc = []; sel.exc = []; }
+  else {
+    const v = b.dataset.v;
+    // none -> include -> exclude -> none
+    if (sel.inc.includes(v)) { sel.inc = sel.inc.filter(x => x !== v); sel.exc.push(v); }
+    else if (sel.exc.includes(v)) sel.exc = sel.exc.filter(x => x !== v);
+    else sel.inc.push(v);
+  }
+  LS.set(kind + 'Sel', sel); drawPickers();
+  if (kind.startsWith('w')) { shown = PAGE; render(); } else changed();
+});
+// wishlist bar
+$('wType').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.wish.type = b.dataset.v; for (const x of $('wType').children) x.setAttribute('aria-pressed', x === b); LS.set('wishF', S.wish); render(); });
+let wqt; $('wQ').addEventListener('input', () => { clearTimeout(wqt); wqt = setTimeout(() => { S.wish.q = $('wQ').value.trim(); LS.set('wishF', S.wish); render(); }, 200); });
+$('wOrder').addEventListener('change', () => { S.wish.order = $('wOrder').value; LS.set('wishF', S.wish); render(); });
+$('wHere').addEventListener('change', () => { S.wish.here = $('wHere').checked; LS.set('wishF', S.wish); render(); });
+function drawWishBar() {
+  for (const x of $('wType').children) x.setAttribute('aria-pressed', x.dataset.v === S.wish.type);
+  $('wQ').value = S.wish.q || ''; $('wOrder').value = S.wish.order || 'added'; $('wHere').checked = !!S.wish.here;
+}
+
 /* ---------- boot ---------- */
 (async () => {
   $('inPlan').checked = LS.get('inPlan', true);
@@ -884,7 +1031,7 @@ $('exportBtn').addEventListener('click', async () => {
   if (LS.get('order', '') === 'rt') LS.set('order', 'imdb');
   for (const id of ['imdb', 'yearMin', 'yearMax', 'order']) { const v = LS.get(id, null); if (v != null && v !== '') $(id).value = v; }
   for (const x of $('type').children) x.setAttribute('aria-pressed', x.dataset.v === S.type);
-  outs(); drawLangs(); showUsage(); drawSetup();
+  outs(); drawLangs(); showUsage(); drawSetup(); drawWishBar(); drawPickers();
   try {
     const [shows, ratings] = await Promise.all([DB.all('shows'), DB.all('ratings')]);
     for (const s of shows.values()) if (s.id.startsWith('nf') && s.imdbId) s.imdbId = ''; // drop wrong uNoGS ids saved by v2
@@ -922,7 +1069,13 @@ function watchName(w) {
   if ((w.audio || w.subs) && w.unk === false) bits.push('languages confirmed');
   if (w.imdb) bits.push(`IMDb ${w.imdb}+${w.unrated === false ? '' : ' or unrated'}`);
   if (w.yearMin > 1000 || w.yearMax > 1000) bits.push(`${w.yearMin > 1000 ? w.yearMin : ''}–${w.yearMax > 1000 ? w.yearMax : ''}`);
-  if (w.genre) bits.push($('genre').querySelector(`option[value="${CSS.escape(w.genre)}"]`)?.textContent || w.genre);
+  const gn = id => S.genres.find(g => g.id === id)?.name || id;
+  const gs = SFCheck.selOf(w, 'genre');
+  if (gs.inc.length) bits.push(gs.inc.map(gn).join(' or '));
+  if (gs.exc.length) bits.push('no ' + gs.exc.map(gn).join(', '));
+  const os = SFCheck.selOf(w, 'origin');
+  if (os.inc.length) bits.push('made in ' + os.inc.join(' or '));
+  if (os.exc.length) bits.push('not made in ' + os.exc.join(', '));
   return bits.join(' · ');
 }
 function drawWatches() {
@@ -953,25 +1106,26 @@ async function enableBackground() {
 }
 function drawNewBtn() {
   const n = S.fresh.filter(x => x.t > S.seenFresh).length;
-  const b = $('newBtn');
-  b.classList.toggle('hidden', !S.fresh.length && !S.newOnly);
-  b.textContent = S.newOnly ? 'Back to all titles' : n ? `New for you · ${n}` : 'New for you';
-  const wn = Object.values(S.marks).filter(m => m === 'wish').length; const w = $('wishBtn');
-  w.classList.toggle('hidden', !wn && !S.wishOnly);
-  w.textContent = S.wishOnly ? 'Back to all titles' : `Wishlist · ${wn}`;
-  b.classList.toggle('hidden', S.wishOnly || (!S.fresh.length && !S.newOnly)); w.classList.toggle('hidden', S.newOnly || (!wn && !S.wishOnly));
+  const wn = new Set(Object.entries(S.marks).filter(([, m]) => m === 'wish').map(([k]) => k)).size;
+  $('wishN').textContent = wn; $('newN').textContent = n; $('newN').classList.toggle('hidden', !n);
+  $('tabBrowse').setAttribute('aria-current', !S.wishOnly && !S.newOnly ? 'page' : 'false');
+  $('tabWish').setAttribute('aria-current', S.wishOnly ? 'page' : 'false');
+  $('tabNew').setAttribute('aria-current', S.newOnly ? 'page' : 'false');
 }
 function routeHash() { S.wishOnly = location.hash === '#wishlist'; S.newOnly = location.hash === '#new'; if (S.newOnly) { S.seenFresh = Date.now(); LS.set('seenFresh', S.seenFresh); } }
-addEventListener('hashchange', () => { routeHash(); shown = PAGE; render(); });
+addEventListener('hashchange', () => { routeHash(); shown = PAGE; render(); scrollTo(0, 0); });
+addEventListener('popstate', () => { routeHash(); shown = PAGE; render(); });
 $('filtersBtn').addEventListener('click', () => { document.body.classList.add('filters-open'); $('filters').scrollTop = 0; });
 $('closeFilters').addEventListener('click', () => { document.body.classList.remove('filters-open'); scrollTo(0, 0); });
-$('wishBtn').addEventListener('click', () => { location.hash = S.wishOnly ? '' : 'wishlist'; });
+$('tabBrowse').addEventListener('click', e => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); routeHash(); shown = PAGE; render(); scrollTo(0, 0); });
 // Seen and wishlist marks, keyed like ratings; saved where alerts can read them too
 $('grid').addEventListener('click', async e => {
   const fb = e.target.closest('[data-follow]'); if (fb) return toggleFollow(S.shows.get(fb.dataset.follow));
   const b = e.target.closest('.mark'); if (!b) return;
   const id = b.dataset.id, m = b.dataset.mark, before = S.marks[id];
   if (S.marks[id] === m) delete S.marks[id]; else S.marks[id] = m;
+  if (S.marks[id] === 'wish') S.wishAt[id] = Date.now(); else delete S.wishAt[id];
+  LS.set('wishAt', S.wishAt);
   await DB.put('kv', 'marks', S.marks).catch(() => {});
   const sh = [...S.shows.values()].find(s => rk(s) === id);
   let followed = false;
@@ -1015,7 +1169,7 @@ async function toggleFollow(s, fromSeen) {
   return true;
 }
 $('hideSeen').addEventListener('change', () => { LS.set('hideSeen', $('hideSeen').checked); render(); });
-$('newBtn').addEventListener('click', () => { location.hash = S.newOnly ? '' : 'new'; });
+
 $('watchList').addEventListener('click', async e => {
   const id = e.target.closest('[data-del]')?.dataset.del; if (!id) return;
   S.watches = S.watches.filter(w => w.id !== id); await DB.put('kv', 'watches', S.watches); drawWatches(); drawNotif(); toast('Alert removed.');
@@ -1025,7 +1179,7 @@ $('addWatch').addEventListener('click', async () => {
   if (!S.country) return toast('Pick a country first.');
   const f = F();
   const w = { id: String(Date.now()), country: S.country, services: [...chosenServices()], catalogs: serverQuery().p.catalogs, type: S.type,
-    imdb: f.imdb, rt: 0, audio: f.audio, subs: f.subs, genre: f.genre, yearMin: f.yearMin, yearMax: f.yearMax, inPlan: f.inPlan, unrated: f.unrated, unk: f.unk, last: 0, seen: [] };
+    imdb: f.imdb, rt: 0, audio: f.audio, subs: f.subs, genres: structuredClone(f.genre), origin: structuredClone(f.origin), yearMin: f.yearMin, yearMax: f.yearMax, inPlan: f.inPlan, unrated: f.unrated, unk: f.unk, last: 0, seen: [] };
   if ((f.audio || f.subs) && unogsPlan().use) await unogsCountryId(S.country).catch(() => {});
   S.watches.push(w); await DB.put('kv', 'watches', S.watches); await mirrorKeys();
   drawWatches(); toast('Alert saved. Checking for new titles…');

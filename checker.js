@@ -87,6 +87,16 @@
     for (const g of String(r?.genre || '').split(',')) { const k = g.trim().toLowerCase(); if (k) ids.push(GENRE[k] || k); }
     return ids;
   };
+  // Countries of origin from IMDb ("United States, Ukraine"), with older short names made consistent
+  const CN = { usa: 'United States', us: 'United States', uk: 'United Kingdom', 'great britain': 'United Kingdom', 'korea, south': 'South Korea', 'republic of korea': 'South Korea', 'czechia': 'Czech Republic', 'west germany': 'Germany', 'soviet union': 'Soviet Union' };
+  const origins = r => String(r?.country || '').split(',').map(c => c.trim()).filter(Boolean).map(c => CN[c.toLowerCase()] || c);
+  // An alert's include / exclude choices. Alerts saved before this had one genre (w.genre).
+  const selOf = (w, k) => k === 'genre' ? (w.genres || { inc: w.genre ? [w.genre] : [], exc: [] }) : (w.origin || { inc: [], exc: [] });
+  const selPass = (sel, values) => {
+    if (!(sel.inc.length || sel.exc.length) || !values.length) return true; // unknown values never hide a title
+    if (sel.exc.some(v => values.includes(v))) return false;
+    return !sel.inc.length || sel.inc.some(v => values.includes(v));
+  };
   // 'movie', 'series', 'mini' or 'unsure'. Like IMDb: a single year ("2026") is a mini series, a run ("2026–") a series.
   // Without IMDb's years: more than one season is a series; one season could be either.
   const kind = (show, r) => {
@@ -113,7 +123,9 @@
     if (w.audio && !unknownLangs && !langs('audios').includes(w.audio)) return false;
     if (w.subs && !unknownLangs && !langs('subtitles', true).includes(w.subs)) return false;
     // genre: only rule a title out once some source says which genres it has
-    if (w.genre) { const g = genreIds(show, r); if (g.length && !g.includes(w.genre)) return false; if (!g.length && hasOm && !r) return 'rate'; }
+    const gs = selOf(w, 'genre'), os = selOf(w, 'origin');
+    if (gs.inc.length || gs.exc.length) { const g = genreIds(show, r); if (!selPass(gs, g)) return false; if (!g.length && hasOm && !r) return 'rate'; }
+    if (os.inc.length || os.exc.length) { if (!r && hasOm) return 'rate'; if (!selPass(os, origins(r))) return false; }
     const needsRating = w.imdb || w.type === 'mini' || w.type === 'series';
     if (!r && hasOm) return needsRating ? 'rate' : true;
     if (w.imdb) {
@@ -300,5 +312,5 @@
     });
   }
 
-  G.SFCheck = { run, notify, test, omdbFind, genreIds, kind };
+  G.SFCheck = { run, notify, test, omdbFind, genreIds, kind, origins, selOf };
 })(self);
