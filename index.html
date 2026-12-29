@@ -116,6 +116,9 @@ dialog::backdrop{background:rgba(28,26,38,.45)}
 .watch button{flex:none;min-height:32px;padding:0 var(--space-3)}
 .stack{display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-3)}
 .newtag{background:var(--color-pink);color:var(--color-pink-ink)}
+.gear{min-height:44px;padding:0 var(--space-4);font-size:18px;gap:6px}.gear-t{font-size:var(--text-sm)}
+@media (max-width:600px){.gear{width:44px;padding:0}.gear-t{display:none}}
+#keysDlg form{max-height:90dvh;overflow:auto}
 /* include / exclude pickers: tap once to include, twice to exclude, three times to clear */
 .tri{display:flex;flex-wrap:wrap;gap:6px;margin-top:var(--space-2)}
 .tri button{min-height:32px;padding:0 var(--space-3);border-radius:var(--radius-full);border:2px solid var(--color-border-strong);background:var(--color-surface);color:var(--color-text);font:700 var(--text-xs)/1 var(--font-sans);cursor:pointer;transition:transform var(--duration-fast) var(--ease-bounce)}
@@ -155,10 +158,7 @@ body.view-wish aside,body.view-new aside,body.view-wish #filtersBtn,body.view-ne
       <p>Every film and series on your services, by country, rating and language.</p>
     </div>
     <div class="usage">
-      <span class="chip chip-sky" id="useSa" title="Streaming Availability requests made this month; the free plan has a monthly cap">Catalog calls this month: 0</span>
-      <span class="chip chip-mint" id="useUn" title="uNoGS requests made today; the free plan allows 100 a day">Netflix language calls today: 0 of 100</span>
-      <span class="chip chip-butter" id="useOm" title="OMDb requests made today">Ratings calls today: 0</span>
-      <button class="btn btn-ghost" id="openKeys" type="button">API keys</button>
+      <button class="btn btn-ghost gear" id="openKeys" type="button" aria-label="Settings" title="Settings">⚙️<span class="gear-t">Settings</span></button>
     </div>
   </div>
   <nav class="wrap tabs" aria-label="Screens">
@@ -286,20 +286,28 @@ body.view-wish aside,body.view-new aside,body.view-wish #filtersBtn,body.view-ne
 
 <dialog id="keysDlg">
   <form class="card setup" method="dialog" id="keysForm">
-    <h2>Your API keys</h2>
-    <p class="hint" style="font-size:var(--text-sm)">Keys stay in this browser only and go straight to each service.</p>
+    <h2>Settings</h2>
+    <h3 style="margin-top:var(--space-4)">API keys</h3>
+    <p class="hint" style="font-size:var(--text-sm)">Keys stay on this device only and go straight to each service.</p>
     <div class="keys">
       <div class="field">
         <label class="label" for="saKey">Streaming Availability key (RapidAPI or Movie of the Night)</label>
-        <input class="input" id="saKey" autocomplete="off" spellcheck="false" placeholder="Paste key">
+        <input class="input" id="saKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste key">
       </div>
       <div class="field">
         <label class="label" for="omKey">OMDb key (adds IMDb ratings, country and genre)</label>
-        <input class="input" id="omKey" autocomplete="off" spellcheck="false" placeholder="Paste key">
+        <input class="input" id="omKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste key">
       </div>
+      <label class="check"><input type="checkbox" id="showKeys"> Show keys</label>
+    </div>
+    <h3>Usage</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-5)">
+      <span class="chip chip-sky" id="useSa" title="Streaming Availability requests made this month; the free plan has a monthly cap">Catalog calls this month: 0</span>
+      <span class="chip chip-mint" id="useUn" title="uNoGS requests made today; the free plan allows 100 a day">Netflix language calls today: 0 of 100</span>
+      <span class="chip chip-butter" id="useOm" title="OMDb requests made today">Ratings calls today: 0</span>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:var(--space-3)">
-      <button class="btn btn-primary" id="saveKeys" type="submit">Save keys</button>
+      <button class="btn btn-primary" id="saveKeys" type="submit">Save</button>
       <button class="btn btn-ghost" id="closeKeys" type="button">Close</button>
       <button class="btn btn-ghost" id="clearCache" type="button">Clear saved catalog</button>
     </div>
@@ -921,7 +929,7 @@ function drawSetup() {
   <button class="btn btn-primary" type="button" id="setupKeys">Paste my keys</button>`;
   $('setupKeys').addEventListener('click', openKeys);
 }
-function openKeys() { const k = keys(); $('saKey').value = k.sa; $('omKey').value = k.om; $('keysDlg').showModal(); }
+function openKeys() { const k = keys(); $('saKey').value = k.sa; $('omKey').value = k.om; $('showKeys').checked = false; for (const id of ['saKey', 'omKey']) $(id).type = 'password'; showUsage(); $('keysDlg').showModal(); }
 
 /* ---------- export ---------- */
 function rowsForExport() {
@@ -952,6 +960,7 @@ let qt; for (const id of ['q', 'yearMin', 'yearMax']) $(id).addEventListener('in
 $('loadMore').addEventListener('click', () => { if (visible.length > shown) { shown += PAGE; render(); } else fetchPages(15, 24); });
 $('loadAll').addEventListener('click', () => fetchPages(25)); // 25 pages (about 500 titles) per click, to protect the free monthly cap
 $('openKeys').addEventListener('click', openKeys);
+$('showKeys').addEventListener('change', () => { for (const id of ['saKey', 'omKey']) $(id).type = $('showKeys').checked ? 'text' : 'password'; });
 $('closeKeys').addEventListener('click', () => $('keysDlg').close());
 $('keysForm').addEventListener('submit', async e => {
   e.preventDefault();
